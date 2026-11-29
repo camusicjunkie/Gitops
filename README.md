@@ -162,7 +162,7 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 
 | Variable | Scope | Purpose |
 | :--- | :--- | :--- |
-| `TOFU_CI_IMAGE` | project / group | CI image containing `tofu`, `kubectl`, `curl`, and provider mirror |
+| `TOFU_CI_IMAGE` | project / group | CI image containing `tofu`, `kubectl`, `curl`, and provider mirror, for the `plan`, `apply` and `verify` jobs. The `validate-*` jobs use public images pinned in `.gitlab-ci.yml` |
 | `VSPHERE_NS` | project / group | vSphere Supervisor namespace hosting CAPI `Cluster` objects |
 | `SUPERVISOR_KUBECONFIG` | project (File, protected) | Long-lived service account kubeconfig for the vSphere Namespace |
 | `INTERNAL_CA_BUNDLE` | project (File) | Internal CA bundle for `smoke-test` HTTPS checks |

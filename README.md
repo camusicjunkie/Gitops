@@ -73,7 +73,7 @@ d:/Gitops/
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
 │   ├── resourcesets/                   # generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
-│   ├── notifications/                  # gitlab/ and msteams/ Providers, Secrets, and Alerts
+│   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │
 ├── clusters/                           # Day-1+: Flux root sync manifests (cluster entrypoints only)
@@ -196,7 +196,7 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
   * `apps/keycloak/configs/secret.yaml` and `apps/keycloak/configs/configcli/secret.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
-* **Still a placeholder**: `shared/notifications/msteams/secret.yaml` (Teams webhook URL). Put in the real value, then `sops --encrypt --in-place` it.
+* **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
 
 The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/token.yaml`](file:///d:/Gitops/bootstrap/supervisor/token.yaml), are exempt because they hold no data.
 
@@ -204,9 +204,8 @@ During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system
 
 ### Notifications & GitLab Webhook Receiver
 
-1. **GitLab Commit Status & MS Teams Alerts**:
+1. **GitLab Commit Status**:
    * [`shared/notifications/gitlab/`](file:///d:/Gitops/shared/notifications/gitlab/provider.yaml) posts green/red commit statuses (`eventSeverity: info`) using a GitLab `api`-scoped token encrypted in `secret.yaml`.
-   * [`shared/notifications/msteams/`](file:///d:/Gitops/shared/notifications/msteams/provider.yaml) sends failure alerts (`eventSeverity: error`) to your Teams incoming webhook URL encrypted in `secret.yaml`.
 2. **GitLab Push Webhook (`Receiver`)**:
    * After `shared/receiver/` reconciles on a workload cluster, retrieve the generated webhook path:
      ```bash

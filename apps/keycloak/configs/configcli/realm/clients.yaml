@@ -62,15 +62,17 @@ clients:
       - offline_access
       - microprofile-jwt
 
-  # `flux-web` confidential client (Flux UI SSO). Client SECRET is intentionally
-  # NOT here -- it's sealed at infrastructure/controllers/flux-web-client-sealed.yaml
-  # and injected to the operator. Keep config-cli's view of the secret consistent
-  # with that sealed value: either set `secret:` here from the same value, or let
-  # config-cli leave the Keycloak-generated secret alone. See README "Client secrets".
+  # `flux-web` confidential client (Flux UI SSO). Client SECRET is set from
+  # $(FLUX_WEB_CLIENT_SECRET), injected into the config-cli Job from the SOPS
+  # secret `flux-web-client-secret` (sso ns). The SAME plaintext is in
+  # `flux-web-client` (flux-system ns, shared/resourcesets/secret.yaml) for the
+  # Flux Operator web UI — rotating the secret means updating BOTH.
   - clientId: flux-web
     protocol: openid-connect
     publicClient: false
     standardFlowEnabled: true
+    clientAuthenticatorType: client-secret
+    secret: "$(FLUX_WEB_CLIENT_SECRET)"
     redirectUris:
       - https://flux.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}/oauth2/callback
     webOrigins:
@@ -91,9 +93,9 @@ clients:
   # to the API server, so k8s RBAC applies PER USER (email claim -> user
   # "oidc:<email>", groups claim -> "oidc:<group>"). See project-headlamp-ui.
   # Client SECRET is set from $(HEADLAMP_CLIENT_SECRET), injected into the
-  # config-cli Job from the sealed secret `headlamp-client-secret` (sso ns). The
-  # SAME plaintext is sealed as `headlamp-oidc` (headlamp ns) for the Headlamp
-  # HelmRelease — rotating the secret means resealing BOTH.
+  # config-cli Job from the SOPS secret `headlamp-client-secret` (sso ns). The
+  # SAME plaintext is in `headlamp-oidc` (headlamp ns) for the Headlamp
+  # HelmRelease — rotating the secret means updating BOTH.
   - clientId: headlamp
     name: Headlamp
     protocol: openid-connect

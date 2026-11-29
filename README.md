@@ -186,24 +186,21 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 
 ### Secrets Management (SOPS + `age`)
 
-1. Generate an `age` keypair (`age-keygen -o age.agekey`), set the public key (`age1...`) in [`.sops.yaml`](file:///d:/Gitops/.sops.yaml), and store the private key in GitLab CI/CD as `TF_VAR_sops_age_key`.
-2. Populate and encrypt each `Secret` manifest in-place before deploying (`encrypted_regex: ^(data|stringData)$`):
+One `age` key serves every cluster. Its public key is the recipient in [`.sops.yaml`](file:///d:/Gitops/.sops.yaml); the private key is stored only in GitLab CI/CD as `TF_VAR_sops_age_key`, plus an offline backup. The creation rule matches only Secret manifests: files named `secret.yaml`, or files under a `secrets/` directory. Only `data` and `stringData` are encrypted, so `metadata` stays readable.
 
-```bash
-sops --encrypt --in-place apps/cert-manager/configs/ca/secret.yaml
-sops --encrypt --in-place apps/keycloak/configs/configcli/secrets/headlamp.yaml
-sops --encrypt --in-place apps/headlamp/app/secrets/oidc.yaml
-sops --encrypt --in-place apps/keycloak/configs/secret.yaml
-sops --encrypt --in-place apps/cnpg/configs/keycloak/secret.yaml
-sops --encrypt --in-place apps/keycloak/configs/configcli/secret.yaml
-sops --encrypt --in-place apps/stigman/app/mysql/secret.yaml
-sops --encrypt --in-place shared/notifications/gitlab/secret.yaml
-sops --encrypt --in-place shared/notifications/msteams/secret.yaml
-sops --encrypt --in-place shared/receiver/secret.yaml
-sops --encrypt --in-place shared/resourcesets/secret.yaml
-```
+* **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
+* **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
+* **Pairs** must hold the same value. Rotate both sides together:
+  * `apps/headlamp/app/secrets/oidc.yaml` and `apps/keycloak/configs/configcli/secrets/headlamp.yaml`
+  * `shared/resourcesets/secret.yaml` and `apps/keycloak/configs/configcli/secrets/flux-web.yaml`
+  * `apps/keycloak/configs/secret.yaml` and `apps/keycloak/configs/configcli/secret.yaml` (Keycloak admin password)
+* **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
+* **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
+* **Still a placeholder**: `shared/notifications/msteams/secret.yaml` (Teams webhook URL). Put in the real value, then `sops --encrypt --in-place` it.
 
-During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system/sops-age`, and both `flux-system` and `ResourceSet` Kustomizations decrypt secrets automatically via `spec.decryption.provider: sops`.
+The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/token.yaml`](file:///d:/Gitops/bootstrap/supervisor/token.yaml), are exempt because they hold no data.
+
+During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system/sops-age`, and both `flux-system` and `ResourceSet` Kustomizations decrypt secrets automatically via `spec.decryption.provider: sops`. A Flux Kustomization without `decryption` applies the ciphertext as-is and still reports Ready, so every Kustomization that applies a Secret from this repo must set it.
 
 ### Notifications & GitLab Webhook Receiver
 

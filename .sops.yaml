@@ -1,5 +1,7 @@
 creation_rules:
-  - path_regex: \.ya?ml$
+  # Only Secret manifests: files named secret.yaml, or any file under a secrets/ directory.
+  # [\\/] matches both separators, since sops on Windows matches against backslash paths.
+  # One key serves every cluster; its private half is TF_VAR_sops_age_key (flux-system/sops-age).
+  - path_regex: '(^|[\\/])(secret|secrets[\\/][^\\/]+)\.ya?ml$'
     encrypted_regex: ^(data|stringData)$
-    # Replace with your age public key (generated via `age-keygen -o age.agekey`)
-    age: age1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    age: age1rgeuqjdgkej37plnkstqf9hd9yf7c3p3e4l6sp28sel905qnzf4q0aqguq

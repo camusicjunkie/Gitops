@@ -78,10 +78,10 @@ safe. Cross-object references by UUID = don't hand-write; use the GUI-export-har
 Confidential clients have secrets. config-cli can set a client's `secret` from the config
 or leave Keycloak's generated one. Keep these consistent with the sealed secrets the apps
 use:
-- **flux-web**: secret already sealed at
-  `infrastructure/controllers/flux-operator/flux-web-client-sealed.yaml` and injected to the operator.
-  Don't let config-cli rotate it out from under the running Flux UI — either omit `secret`
-  (leave Keycloak's existing value) or set it to the same sealed value.
+- **flux-web**: config-cli sets `secret` from `$(FLUX_WEB_CLIENT_SECRET)`, sourced from the
+  SOPS secret `secrets/flux-web.yaml` (`flux-web-client-secret`, sso ns). The Flux UI reads the
+  same value from `shared/resourcesets/secret.yaml` (`flux-web-client`, flux-system ns).
+  Rotate both together.
 - **gitlab**: must match the GitLab-side `gitlab-oidc` provider secret
   (`_pending/gitlab/base/gitlab-oidc-secret-sealed.yaml`). Decide one source of truth and
   seal both sides to it.

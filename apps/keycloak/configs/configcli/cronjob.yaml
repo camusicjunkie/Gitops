@@ -58,12 +58,20 @@ spec:
                   value: admin-cli
                 # Secret for the `headlamp` confidential client, substituted into
                 # realm-config/15-clients.yaml as $(HEADLAMP_CLIENT_SECRET).
-                # Sourced from the sealed secret headlamp-client-secret (sso ns);
-                # the same plaintext is sealed as headlamp-oidc (headlamp ns).
+                # Sourced from the SOPS secret headlamp-client-secret (sso ns);
+                # the same plaintext is in headlamp-oidc (headlamp ns).
                 - name: HEADLAMP_CLIENT_SECRET
                   valueFrom:
                     secretKeyRef:
                       name: headlamp-client-secret
+                      key: client-secret
+                # Secret for the `flux-web` confidential client, from the SOPS secret
+                # flux-web-client-secret (sso ns); the same plaintext is in
+                # flux-web-client (flux-system ns) for the Flux Web UI.
+                - name: FLUX_WEB_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: flux-web-client-secret
                       key: client-secret
                 - name: KEYCLOAK_AVAILABILITYCHECK_ENABLED
                   value: "true"

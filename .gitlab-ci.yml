@@ -70,6 +70,19 @@ validate-manifests:
     - kubectl kustomize shared/receiver > /dev/null
     - echo "All cluster and shared manifests validated successfully."
 
+# Every Secret in Git must be SOPS-encrypted. Service account token Secrets carry no data
+# (the API server fills them in), so they are exempt.
+validate-secrets:
+  extends: .validate-rules
+  script:
+    - |
+      fail=0
+      for f in $(git grep -l -E '^kind: Secret' -- '*.yaml' '*.yml'); do
+        grep -q '^type: kubernetes.io/service-account-token' "$f" && continue
+        grep -q '^sops:' "$f" || { echo "Not SOPS-encrypted: $f"; fail=1; }
+      done
+      exit $fail
+
 plan:
   stage: plan
   extends: .cluster-access

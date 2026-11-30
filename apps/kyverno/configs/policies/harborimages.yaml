@@ -1,0 +1,37 @@
+# Requires every Pod image to come from Harbor (ADR 0001). Charts and raw
+# manifests name their Harbor images themselves; this policy only reports, or
+# with Deny blocks, an image they missed. It never rewrites one.
+# Start with KYVERNO_VALIDATION_ACTION=Audit in settings.yaml, then switch to Deny.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-harbor-images
+spec:
+  validationActions:
+    - ${KYVERNO_VALIDATION_ACTION}
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+    # The cluster provider owns these namespaces' Pods and images.
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["kube-system", "kube-public", "kube-node-lease"]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        object.spec.?initContainers.orValue([]).map(c, c.image) +
+        object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: "variables.images.all(i, i.startsWith('${HARBOR_HOST}/${HARBOR_PROJECT}/'))"
+      messageExpression: >-
+        'Pod images must come from ${HARBOR_HOST}/${HARBOR_PROJECT}/, not: ' +
+        variables.images.filter(i, !i.startsWith('${HARBOR_HOST}/${HARBOR_PROJECT}/')).join(', ')

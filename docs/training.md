@@ -111,12 +111,12 @@ flowchart TD
 
 ---
 
-### Module 2: OpenTofu Bootstrap (`bootstrap/vks/` vs. `bootstrap/laptop/`)
+### Module 2: OpenTofu Bootstrap (`bootstrap/vks/`)
 
 | Topic | What We Chose | Why We Chose It (Instead of Alternatives) |
 | :--- | :--- | :--- |
 | **Bootstrap Method** | OpenTofu `flux-operator-bootstrap` module | Purpose-built by the Flux Operator authors. Unlike CAPI `ClusterResourceSet` (`CRS`), it does not require Supervisor RBAC grants from another team, avoids storing pull secrets in the vSphere Namespace, and handles Helm adoption/readiness cleanly. Since Blue/Green clusters are rebuilt quarterly at most, on-demand CRS auto-injection is unnecessary. |
-| **Directory Split** | `bootstrap/vks/` and `bootstrap/laptop/` | `bootstrap/vks/` uses `backend "http" {}` (GitLab-managed state per cluster) and Harbor/GitLab CI variables. `bootstrap/laptop/` uses local state and public `ghcr.io` for local kind/k3d testing. Keeping them separate avoids `backend` workarounds. |
+| **One Bootstrap Root** | `bootstrap/vks/` only | `bootstrap/vks/` uses `backend "http" {}` (GitLab-managed state per cluster) and Harbor/GitLab CI variables. There is no insecure-registry path: a local test is a staging Workload cluster on kind, bootstrapped by `bootstrap/vks/` against a TLS registry with auth (ADR 0001). |
 | **Harbor Integration** | GitLab native Harbor integration variables (`HARBOR_HOST`, `HARBOR_PROJECT`, `HARBOR_USERNAME`, `HARBOR_PASSWORD`) | Eliminates duplicate manual CI/CD secrets. `.gitlab-ci.yml` maps them directly to `TF_VAR_*`, and `CI_PROJECT_URL` supplies the Git repo URL. |
 | **Zero Hardcoded Values** | `templatefile()` on `instance.yaml` + `flux-runtime-info` | Neither `bootstrap/vks/` nor `clusters/{staging,production}/` contains hardcoded network domains, Harbor hostnames, or Git URLs. The same repo works unchanged across isolated networks. |
 

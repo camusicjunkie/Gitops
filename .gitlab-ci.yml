@@ -68,7 +68,6 @@ validate-manifests:
     name: ghcr.io/fluxcd/flux-cli:v2.10.0   # ships kubectl
     entrypoint: [""]
   script:
-    - kubectl kustomize clusters/laptop > /dev/null
     - kubectl kustomize clusters/management > /dev/null
     - kubectl kustomize clusters/staging > /dev/null
     - kubectl kustomize clusters/production > /dev/null

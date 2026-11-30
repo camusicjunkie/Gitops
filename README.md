@@ -17,7 +17,6 @@ This architecture combines the failure isolation and per-app granularity of [one
 | :--- | :--- | :--- | :--- |
 | **Production** | `clusters/production` | `apps` | `https://harbor.apps.<network-domain>` |
 | **Staging** | `clusters/staging` | `staging.apps` | `https://harbor.staging.apps.<network-domain>` |
-| **Laptop (Dev)** | `clusters/laptop` | `apps` | `https://harbor.apps.blueandblack.duckdns.org` |
 
 ### Cluster Naming Convention
 
@@ -67,7 +66,6 @@ d:/Gitops/
 │   ├── vks/                            # VKS/CAPI OpenTofu bootstrap (HTTP state, Harbor, SOPS, runtime info)
 │   │   ├── main.tf
 │   │   └── variables.tf
-│   ├── laptop/                         # Local dev bootstrap (public ghcr.io / kind/k3d)
 │   ├── mirror/                         # flux mirror configs (hosts.yaml, bootstrap.yaml, platform.yaml, mirror.sh)
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
@@ -91,16 +89,12 @@ d:/Gitops/
 │   │   ├── resourcesets.yaml           # Pointer -> shared/resourcesets
 │   │   ├── notifications.yaml          # Pointer -> shared/notifications
 │   │   └── receiver.yaml               # Pointer -> shared/receiver
-│   ├── staging/                        # Staging entrypoint (APPS_SUBDOMAIN: staging.apps)
-│   │   ├── settings.yaml
-│   │   ├── flux-system/
-│   │   ├── resourcesets.yaml
-│   │   ├── notifications.yaml
-│   │   └── receiver.yaml
-│   └── laptop/                         # Local dev entrypoint
+│   └── staging/                        # Staging entrypoint (APPS_SUBDOMAIN: staging.apps)
 │       ├── settings.yaml
 │       ├── flux-system/
-│       └── resourcesets.yaml
+│       ├── resourcesets.yaml
+│       ├── notifications.yaml
+│       └── receiver.yaml
 │
 └── apps/                               # Shared catalog (Single Source of Truth, 0 duplicate manifests)
     ├── metrics-server/app/

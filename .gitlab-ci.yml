@@ -13,7 +13,7 @@ variables:
   GATEWAY_SVC: main-gateway-istio     # Istio names the generated Service <gateway>-istio
   TF_VAR_cluster_name: $CLUSTER
   TF_VAR_kubeconfig_path: /tmp/target.kubeconfig
-  TF_VAR_harbor_registry: $HARBOR_HOST
+  TF_VAR_harbor_host: $HARBOR_HOST
   TF_VAR_harbor_project: $HARBOR_PROJECT
   TF_VAR_harbor_robot_username: $HARBOR_USERNAME
   TF_VAR_harbor_robot_token: $HARBOR_PASSWORD

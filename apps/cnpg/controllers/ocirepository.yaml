@@ -5,7 +5,7 @@ metadata:
   namespace: cnpg-system
 spec:
   interval: 1h
-  url: oci://${HARBOR_REGISTRY}/${HARBOR_PROJECT}/cnpg/charts/cloudnative-pg
+  url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/charts/cloudnative-pg
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy

@@ -11,8 +11,8 @@ metadata:
 spec:
   distribution:
     version: "2.10.x"
-    registry: "${HARBOR_REGISTRY}/${HARBOR_PROJECT}/flux"
-    artifact: "oci://${HARBOR_REGISTRY}/${HARBOR_PROJECT}/flux/flux-operator-manifests"
+    registry: "${HARBOR_HOST}/${HARBOR_PROJECT}/flux"
+    artifact: "oci://${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-manifests"
     imagePullSecret: harbor-pull
   components:
     - source-controller

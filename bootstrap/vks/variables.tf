@@ -24,7 +24,7 @@ variable "bootstrap_revision" {
   description = "Bump to force the bootstrap Job to re-run without other changes"
 }
 
-variable "harbor_registry" {
+variable "harbor_host" {
   type        = string
   description = "Container registry host (from GitLab Harbor integration HARBOR_HOST)"
 }
@@ -38,13 +38,13 @@ variable "harbor_project" {
 variable "harbor_bootstrap_image" {
   type        = string
   default     = "flux/flux-operator-bootstrap"
-  description = "Image path for flux-operator-bootstrap inside <harbor_registry>/<harbor_project>"
+  description = "Image path for flux-operator-bootstrap inside <harbor_host>/<harbor_project>"
 }
 
 variable "harbor_operator_chart" {
   type        = string
   default     = "flux/charts/flux-operator"
-  description = "Chart path for flux-operator inside <harbor_registry>/<harbor_project>"
+  description = "Chart path for flux-operator inside <harbor_host>/<harbor_project>"
 }
 
 variable "git_repo_url" {

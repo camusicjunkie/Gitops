@@ -4,7 +4,7 @@ metadata:
   name: kyverno-chart
   namespace: flux-system
 spec:
-  image: ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/kyverno/charts/kyverno
+  image: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/charts/kyverno
   interval: 10m
   certSecretRef:
     name: harbor-ca

@@ -7,7 +7,7 @@
 #   for ${DEVCONTAINER_REPO_URL}, matching image-automation-push's token split.
 # - Syncs ./manifests/devcontainer without wait: true, substituting this
 #   network's runtime facts from flux-runtime-info (postBuild): the repository
-#   commits nothing network-specific and reads HARBOR_REGISTRY, HARBOR_PROJECT
+#   commits nothing network-specific and reads HARBOR_HOST, HARBOR_PROJECT
 #   and the DEVCONTAINER_* facts bootstrap writes (Site Config, Gateway
 #   address, Pod CIDR) as Flux variables. Its tests/site/facts.env is the
 #   contract; a missing fact fails the sync (StrictPostBuildSubstitutions).

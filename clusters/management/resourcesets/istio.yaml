@@ -53,7 +53,7 @@ spec:
         namespace: << inputs.namespace >>
       spec:
         interval: 1h
-        url: oci://${HARBOR_REGISTRY}/${HARBOR_PROJECT}/istio/charts/base
+        url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/base
         certSecretRef:
           name: harbor-ca
         secretRef:
@@ -88,7 +88,7 @@ spec:
         namespace: << inputs.namespace >>
       spec:
         interval: 1h
-        url: oci://${HARBOR_REGISTRY}/${HARBOR_PROJECT}/istio/charts/istiod
+        url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/istiod
         certSecretRef:
           name: harbor-ca
         secretRef:
@@ -119,6 +119,6 @@ spec:
         values:
           defaultRevision: default
           global:
-            hub: "${HARBOR_REGISTRY}/${HARBOR_PROJECT}/istio"
+            hub: "${HARBOR_HOST}/${HARBOR_PROJECT}/istio"
             imagePullSecrets:
               - harbor-pull

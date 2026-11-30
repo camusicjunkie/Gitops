@@ -4,7 +4,7 @@ metadata:
   name: keycloak-config-cli
   namespace: flux-system
 spec:
-  image: ${HARBOR_REGISTRY}/${HARBOR_PROJECT}/sso/keycloak-config-cli
+  image: ${HARBOR_HOST}/${HARBOR_PROJECT}/sso/keycloak-config-cli
   interval: 10m
   certSecretRef:
     name: harbor-ca

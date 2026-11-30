@@ -20,7 +20,7 @@ locals {
 
   harbor_dockerconfigjson = jsonencode({
     auths = {
-      (var.harbor_registry) = {
+      (var.harbor_host) = {
         username = var.harbor_robot_username
         password = var.harbor_robot_token
         auth     = base64encode("${var.harbor_robot_username}:${var.harbor_robot_token}")
@@ -49,18 +49,18 @@ module "flux_operator_bootstrap" {
 
   job = {
     image = {
-      repository = "${var.harbor_registry}/${var.harbor_project}/${var.harbor_bootstrap_image}"
+      repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_bootstrap_image}"
     }
   }
 
   gitops_resources = {
     operator_chart = {
-      repository = "${var.harbor_registry}/${var.harbor_project}/${var.harbor_operator_chart}"
+      repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_operator_chart}"
     }
     instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/instance.yaml", {
-      HARBOR_REGISTRY = var.harbor_registry
-      HARBOR_PROJECT  = var.harbor_project
-      GIT_REPO_URL    = var.git_repo_url
+      HARBOR_HOST    = var.harbor_host
+      HARBOR_PROJECT = var.harbor_project
+      GIT_REPO_URL   = var.git_repo_url
     })
   }
 
@@ -150,13 +150,13 @@ module "flux_operator_bootstrap" {
     }
     data = merge(
       {
-        NETWORK_DOMAIN  = var.network_domain
-        CLUSTER_NAME    = var.cluster_name
-        CLUSTER_ENV     = local.cluster_env
-        CLUSTER_COLOR   = local.cluster_color
-        HARBOR_REGISTRY = var.harbor_registry
-        HARBOR_PROJECT  = var.harbor_project
-        GIT_REPO_URL    = var.git_repo_url
+        NETWORK_DOMAIN = var.network_domain
+        CLUSTER_NAME   = var.cluster_name
+        CLUSTER_ENV    = local.cluster_env
+        CLUSTER_COLOR  = local.cluster_color
+        HARBOR_HOST    = var.harbor_host
+        HARBOR_PROJECT = var.harbor_project
+        GIT_REPO_URL   = var.git_repo_url
       },
       local.cluster_env == "management" ? {
         DEVCONTAINER_REPO_URL = var.devcontainer_repo_url

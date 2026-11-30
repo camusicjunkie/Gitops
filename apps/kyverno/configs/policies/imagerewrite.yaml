@@ -18,13 +18,13 @@ spec:
       expression: "!(request.namespace in ['kube-system', 'kube-public', 'kube-node-lease'])"
   variables:
     - name: harborPrefix
-      expression: "'${HARBOR_REGISTRY}/${HARBOR_PROJECT}/' + request.namespace + '/'"
+      expression: "'${HARBOR_HOST}/${HARBOR_PROJECT}/' + request.namespace + '/'"
   mutations:
     - patchType: JSONPatch
       jsonPatch:
         expression: |
           object.spec.containers.map(c,
-            !c.image.startsWith('${HARBOR_REGISTRY}/') ?
+            !c.image.startsWith('${HARBOR_HOST}/') ?
               JSONPatch{
                 op: "replace",
                 path: "/spec/containers/" + string(object.spec.containers.indexOf(c)) + "/image",
@@ -36,7 +36,7 @@ spec:
         expression: |
           has(object.spec.initContainers) ?
             object.spec.initContainers.map(c,
-              !c.image.startsWith('${HARBOR_REGISTRY}/') ?
+              !c.image.startsWith('${HARBOR_HOST}/') ?
                 JSONPatch{
                   op: "replace",
                   path: "/spec/initContainers/" + string(object.spec.initContainers.indexOf(c)) + "/image",

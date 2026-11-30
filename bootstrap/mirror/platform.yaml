@@ -56,6 +56,16 @@ artifacts:
         extract: "$version"
       sortBy: semver
       limit: 1
+  # HTTP-01 solver Pods that cert-manager creates for ACME challenges
+  - source: dhi.io/cert-manager-acmesolver
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-acmesolver
+    includeReferrers: true
+    selector:
+      regex:
+        pattern: '^(?P<version>1\.21\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
+      limit: 1
 
   # apps/cnpg
   - source: dhi.io/cloudnative-pg-chart
@@ -143,19 +153,19 @@ artifacts:
     selector:
       semver: ">=1.32.0 <1.33.0"
       limit: 1
-  - source: dhi.io/istio-ztunnel-chart
+  - source: dhi.io/ztunnel-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/ztunnel
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
       limit: 1
-  - source: dhi.io/istio-cni
+  - source: dhi.io/istio-install-cni
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/cni
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
       limit: 1
-  - source: dhi.io/istio-ztunnel
+  - source: dhi.io/ztunnel
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/ztunnel
     includeReferrers: true
     selector:

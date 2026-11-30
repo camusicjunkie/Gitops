@@ -8,5 +8,11 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cnpg
+  # The operator image is also the bootstrap init container of every CNPG
+  # instance Pod, so it must come from the mirror too (ADR 0001).
   values:
+    image:
+      repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/cloudnative-pg
+    imagePullSecrets:
+      - name: harbor-pull
     replicaCount: 1

@@ -8,7 +8,28 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cert-manager
+  # Images come from the bootstrap/mirror/platform.yaml destinations (ADR 0001).
+  # The DHI chart builds each image as <image.registry>/<image.repository>, and
+  # its repositories already match the mirror's names, so only the registry
+  # changes. Tags keep the chart's tag@digest, which Harbor serves by digest.
   values:
+    global:
+      imagePullSecrets:
+        - name: harbor-pull
+    image:
+      registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager
+    webhook:
+      image:
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager
+    cainjector:
+      image:
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager
+    acmesolver:
+      image:
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager
+    startupapicheck:
+      image:
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager
     crds:
       enabled: true
     extraArgs:

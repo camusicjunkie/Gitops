@@ -77,8 +77,12 @@ variable "image_automation_git_token" {
 
 variable "harbor_ca" {
   type        = string
-  default     = ""
-  description = "PEM CA of Harbor's certificate (stored as harbor-ca in flux-system, key ca.crt). Required on management clusters: every ImageRepository there trusts Harbor through it, since Flux's controllers do not see the nodes' trust."
+  description = "PEM CA of Harbor's certificate (stored as harbor-ca in flux-system, key ca.crt). Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it, since Flux's controllers do not see the nodes' trust."
+
+  validation {
+    condition     = trimspace(var.harbor_ca) != ""
+    error_message = "harbor_ca must be the PEM CA of Harbor's certificate."
+  }
 }
 
 variable "devcontainer_repo_url" {

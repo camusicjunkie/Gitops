@@ -94,7 +94,6 @@ module "flux_operator_bootstrap" {
         password: '${replace(var.image_automation_git_token, "'", "''")}'
       PUSH
     : ""}
-      ${var.harbor_ca != "" ? <<-HARBORCA
       ---
       apiVersion: v1
       kind: Secret
@@ -104,8 +103,6 @@ module "flux_operator_bootstrap" {
       stringData:
         ca.crt: |
           ${indent(4, trimspace(var.harbor_ca))}
-      HARBORCA
-    : ""}
       ${local.cluster_env == "management" && var.devcontainer_deploy_token != "" ? <<-DEVC
       ---
       apiVersion: v1
@@ -168,9 +165,7 @@ module "flux_operator_bootstrap" {
           ["# Site Config from bootstrap (devcontainer_site_env)\n"],
           [for k in sort(keys(var.devcontainer_site_env)) : "${k}='${replace(var.devcontainer_site_env[k], "'", "'\\''")}'\n"]
         )))
-        DEVCONTAINER_SITE_CA_B64 = base64encode(coalesce(
-          var.devcontainer_site_ca, var.harbor_ca, "# no site CA (devcontainer_site_ca and harbor_ca are empty)\n"
-        ))
+        DEVCONTAINER_SITE_CA_B64 = base64encode(coalesce(var.devcontainer_site_ca, var.harbor_ca))
         DEVCONTAINER_GATEWAY_ADDRESS = var.devcontainer_gateway_address
         DEVCONTAINER_POD_CIDR        = var.devcontainer_pod_cidr
       } : {}

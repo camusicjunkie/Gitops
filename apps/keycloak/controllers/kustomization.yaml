@@ -13,6 +13,34 @@ resources:
   - crds/keycloaksamlclients.k8s.keycloak.org.yml
   - operator.yml
 
+# operator.yml stays as vendored; these point it at the
+# bootstrap/mirror/platform.yaml destinations (ADR 0001).
+images:
+  - name: quay.io/keycloak/keycloak-operator
+    newName: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator
+
+patches:
+  - target:
+      kind: Deployment
+      name: keycloak-operator
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak-operator
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: harbor-pull
+            containers:
+              - name: keycloak-operator
+                env:
+                  - name: kc.operator.keycloak.image
+                    value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2
+                  - name: RELATED_IMAGE_KEYCLOAK
+                    value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2
+
 transformers:
   - |-
     apiVersion: builtin

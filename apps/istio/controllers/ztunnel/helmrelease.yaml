@@ -11,3 +11,9 @@ spec:
   chartRef:
     kind: OCIRepository
     name: ztunnel
+  # The image comes from the bootstrap/mirror/platform.yaml destination
+  # (ADR 0001); the chart's tag@digest is kept, which Harbor serves by digest.
+  values:
+    hub: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio
+    imagePullSecrets:
+      - harbor-pull

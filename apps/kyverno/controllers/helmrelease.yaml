@@ -8,15 +8,48 @@ spec:
   chartRef:
     kind: OCIRepository
     name: kyverno
+  # Kyverno can't be covered by its own policy, so its images come straight
+  # from the bootstrap/mirror/platform.yaml destinations (ADR 0001).
+  # global.image.registry overrides every component's registry; the
+  # repositories are renamed to the mirror's destination names. Tags keep
+  # the chart's tag@digest, which Harbor serves by digest.
   values:
     global:
       image:
-        registry: ghcr.io
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno
+      imagePullSecrets:
+        - name: harbor-pull
+    crds:
+      migration:
+        image:
+          repository: kyverno-cli
+    test:
+      image:
+        # global.image.registry does not reach this image
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno
+        repository: readiness-checker
+    webhooksCleanup:
+      image:
+        # global.image.registry does not reach this image
+        registry: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno
+        repository: readiness-checker
     admissionController:
       replicas: 1
+      initContainer:
+        image:
+          repository: kyvernopre
+      container:
+        image:
+          repository: kyverno
     backgroundController:
       replicas: 1
+      image:
+        repository: background-controller
     reportsController:
       enabled: false
+      image:
+        repository: reports-controller
     cleanupController:
       enabled: false
+      image:
+        repository: cleanup-controller

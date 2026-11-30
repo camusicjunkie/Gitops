@@ -34,13 +34,15 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          imagePullSecrets:
+            - name: harbor-pull
           containers:
             - name: keycloak-config-cli
               # Verified against quay.io/adorsys/keycloak-config-cli tags at
               # activation: 6.5.1-26.0.0 (the previous placeholder) doesn't exist.
               # 6.5.1-26.5.5 is the closest available patch to the running
               # Keycloak (26.6.3). Bump deliberately alongside future KC upgrades.
-              image: quay.io/adorsys/keycloak-config-cli:6.5.1-26.5.5 # {"$imagepolicy": "flux-system:keycloak-config-cli:tag"}
+              image: ${HARBOR_HOST}/${HARBOR_PROJECT}/sso/keycloak-config-cli:6.5.1-26.5.5 # {"$imagepolicy": "flux-system:keycloak-config-cli:tag"}
               env:
                 - name: KEYCLOAK_URL
                   value: http://keycloak-service.sso.svc.cluster.local:8080

@@ -52,4 +52,4 @@ FLUX_VERSION=2.10.x ./mirror.sh bootstrap
 
 1. Run `./mirror.sh all` on the connected side to populate your source Harbor project (`${HARBOR_HOST}/${HARBOR_PROJECT}`).
 2. Use an OCI delta-transfer tool (e.g., `skopeo` / OCI layout export) to move delta blobs across the air gap into your isolated Harbor instance.
-3. Inside the air-gapped clusters, Flux `OCIRepository` resources and Kyverno's `imagerewrite` policy resolve artifacts from `${HARBOR_HOST}/${HARBOR_PROJECT}/...`.
+3. Inside the air-gapped clusters, Flux `OCIRepository` resources, HelmRelease image values, and raw manifests name their artifacts at the destinations in these mirror configs, under `${HARBOR_HOST}/${HARBOR_PROJECT}/...`. Kyverno's `require-harbor-images` policy reports (or, with `Deny`, blocks) any Pod image outside that prefix.

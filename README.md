@@ -70,7 +70,7 @@ d:/Gitops/
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
-│   ├── resourcesets/                   # generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
+│   ├── resourcesets/                   # namespaces.yaml, generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
 │   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │
@@ -112,7 +112,7 @@ d:/Gitops/
     │   └── configs/                    # gatewayoptions, gateway, peerauthentication
     ├── kyverno/
     │   ├── controllers/                # kyverno controller
-    │   └── configs/                    # clusterrole, policies/
+    │   └── configs/                    # policies/
     └── keycloak/
         ├── controllers/                # keycloak operator & crds/
         └── configs/                    # secret, keycloak, configcli/, httproute
@@ -127,7 +127,6 @@ To onboard a new application `my-service`:
 1. **Create the directory** under `apps/my-service/app/`:
    ```text
    apps/my-service/app/
-   ├── namespace.yaml
    ├── ocirepository.yaml
    ├── helmrelease.yaml
    ├── httproute.yaml
@@ -137,7 +136,9 @@ To onboard a new application `my-service`:
    ```text
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
-3. **Commit and push to Git**: You do **not** need to touch `clusters/`.
+   `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`.
+3. **Add the namespace** as an input of `shared/resourcesets/namespaces.yaml`. That `ResourceSet` owns every Workload cluster namespace and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies).
+4. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---
 
@@ -166,7 +167,7 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 | `TF_VAR_gitlab_deploy_token` | project (Masked, protected) | Flux Git Deploy Token (`read_repository` only) |
 | `TF_VAR_image_automation_git_token_username` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token username for image automation (management clusters only) |
 | `TF_VAR_image_automation_git_token` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token (`write_repository` scope), stored as `image-automation-push` on management clusters only |
-| `TF_VAR_harbor_ca` | project | PEM CA of Harbor's certificate, stored as `harbor-ca` (`ca.crt`) in `flux-system`. Required on management clusters: every ImageRepository and management OCIRepository trusts Harbor through it |
+| `TF_VAR_harbor_ca` | project | PEM CA of Harbor's certificate, stored as `harbor-ca` (`ca.crt`) in `flux-system`. Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it |
 | `TF_VAR_devcontainer_repo_url` | group | Devcontainer repository URL on this GitLab, stored as `DEVCONTAINER_REPO_URL` (management clusters only) |
 | `TF_VAR_devcontainer_deploy_token_username` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token username (management clusters only) |
 | `TF_VAR_devcontainer_deploy_token` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token, stored as `devcontainer-git` (management clusters only) |

@@ -1,0 +1,75 @@
+# Every Workload cluster namespace that pulls charts or images from Harbor.
+# fluxcd.controlplane.io/copyFrom only works on objects a ResourceSet applies,
+# so this ResourceSet owns each Namespace and copies harbor-ca (OCIRepository
+# certSecretRef) and harbor-pull (OCIRepository secretRef, Pod imagePullSecrets)
+# into it from flux-system. The components and apps ResourceSets wait for it,
+# so the Secrets exist before any source or Pod needs them. kube-system exists
+# on every cluster, so it gets the Secrets but no Namespace.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: namespaces
+  namespace: flux-system
+spec:
+  inputs:
+    - name: cert-manager
+      create: true
+      labels: {}
+    - name: istio-system
+      create: true
+      labels:
+        # Required by istio-cni and ztunnel DaemonSets on VKS (restricted PSA default)
+        pod-security.kubernetes.io/enforce: privileged
+    - name: kyverno
+      create: true
+      labels: {}
+    - name: cnpg-system
+      create: true
+      labels: {}
+    - name: keycloak
+      create: true
+      labels: {}
+    - name: sso
+      create: true
+      labels: {}
+    - name: harbor
+      create: true
+      labels: {}
+    - name: headlamp
+      create: true
+      labels: {}
+    - name: stigman
+      create: true
+      labels: {}
+    - name: kube-system
+      create: false
+      labels: {}
+  resourcesTemplate: |
+    <<- if inputs.create >>
+    ---
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/prune: disabled
+      labels: << inputs.labels | toJson >>
+    <<- end >>
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: harbor-ca
+      namespace: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
+    type: Opaque
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: harbor-pull
+      namespace: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
+    type: kubernetes.io/dockerconfigjson

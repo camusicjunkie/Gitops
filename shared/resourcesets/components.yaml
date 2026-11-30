@@ -6,6 +6,12 @@ metadata:
   annotations:
     fluxcd.controlplane.io/reconcileTimeout: "20m"
 spec:
+  dependsOn:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSet
+      name: namespaces
+      namespace: flux-system
+      ready: true
   wait: true
   inputs:
     - name: cert-manager

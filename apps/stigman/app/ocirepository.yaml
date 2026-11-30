@@ -7,5 +7,9 @@ metadata:
 spec:
   interval: 1h
   url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/charts/stigman
+  certSecretRef:
+    name: harbor-ca
+  secretRef:
+    name: harbor-pull
   ref:
     tag: "0.1.0" # {"$imagepolicy": "flux-system:stigman-chart:tag"}

@@ -6,6 +6,10 @@ metadata:
 spec:
   interval: 1h
   url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/charts/harbor-helm
+  certSecretRef:
+    name: harbor-ca
+  secretRef:
+    name: harbor-pull
   layerSelector:
     mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
     operation: copy

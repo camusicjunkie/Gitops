@@ -12,8 +12,6 @@ resources:
   - crds/keycloakoidcclients.k8s.keycloak.org.yml
   - crds/keycloaksamlclients.k8s.keycloak.org.yml
   - operator.yml
-  # local addition
-  - namespace.yaml
 
 transformers:
   - |-

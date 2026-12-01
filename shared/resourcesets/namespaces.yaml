@@ -3,8 +3,7 @@
 # so this ResourceSet owns each Namespace and copies harbor-ca (OCIRepository
 # certSecretRef) and harbor-pull (OCIRepository secretRef, Pod imagePullSecrets)
 # into it from flux-system. The components and apps ResourceSets wait for it,
-# so the Secrets exist before any source or Pod needs them. kube-system exists
-# on every cluster, so it gets the Secrets but no Namespace.
+# so the Secrets exist before any source or Pod needs them.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:
@@ -41,8 +40,8 @@ spec:
     - name: stigman
       create: true
       labels: {}
-    - name: kube-system
-      create: false
+    - name: metrics-server
+      create: true
       labels: {}
   resourcesTemplate: |
     <<- if inputs.create >>

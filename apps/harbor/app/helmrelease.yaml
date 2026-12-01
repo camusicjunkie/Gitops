@@ -8,7 +8,41 @@ spec:
   chartRef:
     kind: OCIRepository
     name: harbor
+  # Images come from the bootstrap/mirror/platform.yaml destinations (ADR 0001).
+  # Each repository is renamed to its Harbor path; the tags stay the chart's.
   values:
+    imagePullSecrets:
+      - name: harbor-pull
+    nginx:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/nginx-photon
+    portal:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-portal
+    core:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-core
+    jobservice:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-jobservice
+    registry:
+      registry:
+        image:
+          repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/registry-photon
+      controller:
+        image:
+          repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-registryctl
+    trivy:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/trivy-adapter-photon
+    database:
+      internal:
+        image:
+          repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-db
+    redis:
+      internal:
+        image:
+          repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/valkey-photon
     externalURL: https://harbor.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
     expose:
       type: clusterIP

@@ -8,11 +8,27 @@ spec:
   chartRef:
     kind: OCIRepository
     name: stigman
+  # The image comes from the bootstrap/mirror/platform.yaml destination
+  # (ADR 0001). The chart has no imagePullSecrets value, so a post-renderer
+  # adds harbor-pull to the API Deployment.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+            patch: |
+              - op: add
+                path: /spec/template/spec/imagePullSecrets
+                value:
+                  - name: harbor-pull
   values:
     mysql:
-      # We run our own mysql:8.4 StatefulSet (mysql.yaml); disable the bundled one.
+      # We run our own MySQL 8.4 StatefulSet (mysql/mysql.yaml); disable the bundled one.
       enabled: false
     api:
+      image:
+        repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager
+        tag: "1.6.19" # {"$imagepolicy": "flux-system:stig-manager:tag"}
       db:
         # Our StatefulSet's Service in this namespace.
         host: mysql.stigman.svc.cluster.local

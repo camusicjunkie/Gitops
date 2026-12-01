@@ -5,12 +5,9 @@ metadata:
   namespace: sso
 spec:
   instances: 1
-  # Stock Keycloak from the bootstrap/mirror/platform.yaml destination (ADR 0001).
-  # Keep the tag in step with the operator (apps/keycloak/controllers).
-  # startOptimized: false keeps the operator running the kc.sh build step
-  # (db=postgres etc.), which it skips by default for any spec.image.
-  image: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2
-  startOptimized: false
+  # No spec.image: the operator runs its default image, which
+  # apps/keycloak/controllers/operator-images.yaml points at the Harbor
+  # mirror (ADR 0001), and runs the kc.sh build step for it (db=postgres etc.).
   imagePullSecrets:
     - name: harbor-pull
   db:

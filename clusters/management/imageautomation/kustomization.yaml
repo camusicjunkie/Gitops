@@ -5,6 +5,7 @@ resources:
   - update.yaml
   - mysql
   - configcli
+  - keycloak
   - certmanager
   - cnpg
   - harbor

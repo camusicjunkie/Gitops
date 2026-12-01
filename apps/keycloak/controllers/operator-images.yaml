@@ -1,0 +1,21 @@
+# Points the vendored operator at the bootstrap/mirror/platform.yaml
+# destinations (ADR 0001). kc.operator.keycloak.image is the image every
+# Keycloak CR without spec.image runs; the vendored manifest also carries it
+# as RELATED_IMAGE_KEYCLOAK, so both are set. The management cluster's
+# keycloak ImagePolicy keeps the tag on what the mirror holds.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-operator
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: harbor-pull
+      containers:
+        - name: keycloak-operator
+          env:
+            - name: kc.operator.keycloak.image
+              value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2 # {"$imagepolicy": "flux-system:keycloak:tag"}
+            - name: RELATED_IMAGE_KEYCLOAK
+              value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2 # {"$imagepolicy": "flux-system:keycloak:tag"}

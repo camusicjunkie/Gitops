@@ -20,26 +20,8 @@ images:
     newName: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator
 
 patches:
-  - target:
-      kind: Deployment
-      name: keycloak-operator
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: keycloak-operator
-      spec:
-        template:
-          spec:
-            imagePullSecrets:
-              - name: harbor-pull
-            containers:
-              - name: keycloak-operator
-                env:
-                  - name: kc.operator.keycloak.image
-                    value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2
-                  - name: RELATED_IMAGE_KEYCLOAK
-                    value: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak:26.8.2
+  # A file, not an inline patch, so image automation can see its markers.
+  - path: operator-images.yaml
 
 transformers:
   - |-

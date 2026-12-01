@@ -19,8 +19,6 @@ kind: CronJob
 metadata:
   name: mysql-backup
   namespace: stigman
-  annotations:
-    kustomize.toolkit.fluxcd.io/substitute: disabled
   labels:
     app: mysql
 spec:
@@ -39,9 +37,13 @@ spec:
             component: backup
         spec:
           restartPolicy: Never
+          imagePullSecrets:
+            - name: harbor-pull
+          securityContext:
+            fsGroup: 65532
           containers:
             - name: mysqldump
-              image: mysql:8.4 # {"$imagepolicy": "flux-system:mysql:tag"}
+              image: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/mysql8:8.4.13 # {"$imagepolicy": "flux-system:mysql:tag"}
               imagePullPolicy: IfNotPresent
               env:
                 - name: MYSQL_ROOT_PASSWORD
@@ -52,18 +54,20 @@ spec:
               command:
                 - /bin/sh
                 - -c
+                # $VAR, not ${VAR}: Flux postBuild substitution only replaces
+                # the braced form. The DHI image has no gzip, so dumps are plain SQL.
                 - |
                   set -e
                   TS=$(date +%Y%m%d-%H%M%S)
-                  OUT="/backup/stigman-${TS}.sql.gz"
-                  echo "Dumping stigman -> ${OUT}"
-                  mysqldump -h mysql -u root -p"${MYSQL_ROOT_PASSWORD}" \
+                  OUT="/backup/stigman-$TS.sql"
+                  echo "Dumping stigman -> $OUT"
+                  mysqldump -h mysql -u root -p"$MYSQL_ROOT_PASSWORD" \
                     --single-transaction --routines --triggers --events \
-                    stigman | gzip > "${OUT}"
-                  echo "Backup complete: $(ls -lh "${OUT}")"
+                    --result-file="$OUT" stigman
+                  echo "Backup complete: $(ls -lh "$OUT")"
                   echo "Pruning to last 7 backups..."
-                  ls -1t /backup/stigman-*.sql.gz | tail -n +8 | xargs -r rm -f
-                  echo "Remaining backups:"; ls -1t /backup/stigman-*.sql.gz
+                  ls -1t /backup/stigman-*.sql | tail -n +8 | xargs -r rm -f
+                  echo "Remaining backups:"; ls -1t /backup/stigman-*.sql
               volumeMounts:
                 - name: backup
                   mountPath: /backup

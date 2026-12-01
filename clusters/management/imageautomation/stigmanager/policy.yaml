@@ -1,0 +1,11 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: stig-manager
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: stig-manager
+  policy:
+    semver:
+      range: "*"

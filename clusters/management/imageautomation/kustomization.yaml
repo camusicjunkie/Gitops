@@ -17,3 +17,4 @@ resources:
   - kyverno
   - metricsserver
   - stigman
+  - stigmanager

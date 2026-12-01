@@ -36,8 +36,6 @@ kind: StatefulSet
 metadata:
   name: mysql
   namespace: stigman
-  annotations:
-    kustomize.toolkit.fluxcd.io/substitute: disabled
   labels:
     app: mysql
 spec:
@@ -51,9 +49,14 @@ spec:
       labels:
         app: mysql
     spec:
+      imagePullSecrets:
+        - name: harbor-pull
+      # The DHI MySQL image runs as 65532, so the data volume must be its group's.
+      securityContext:
+        fsGroup: 65532
       containers:
         - name: mysql
-          image: mysql:8.4 # {"$imagepolicy": "flux-system:mysql:tag"}
+          image: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/mysql8:8.4.13 # {"$imagepolicy": "flux-system:mysql:tag"}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3306
@@ -84,7 +87,7 @@ spec:
               command:
                 - sh
                 - -c
-                - "mysqladmin ping -h localhost -u root -p${MYSQL_ROOT_PASSWORD}"
+                - 'mysqladmin ping -h localhost -u root -p"$MYSQL_ROOT_PASSWORD"'
             initialDelaySeconds: 60
             periodSeconds: 30
             timeoutSeconds: 10
@@ -94,7 +97,7 @@ spec:
               command:
                 - sh
                 - -c
-                - "mysqladmin ping -h localhost -u root -p${MYSQL_ROOT_PASSWORD}"
+                - 'mysqladmin ping -h localhost -u root -p"$MYSQL_ROOT_PASSWORD"'
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -102,8 +105,9 @@ spec:
           volumeMounts:
             - name: mysql-data
               mountPath: /var/lib/mysql
+            # The DHI image reads /etc/mysql/my.cnf and has no conf.d include.
             - name: mysql-config
-              mountPath: /etc/mysql/conf.d/my.cnf
+              mountPath: /etc/mysql/my.cnf
               subPath: my.cnf
               readOnly: true
       volumes:

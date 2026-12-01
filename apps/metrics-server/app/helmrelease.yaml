@@ -2,13 +2,25 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: metrics-server
-  namespace: kube-system
+  namespace: metrics-server
 spec:
   interval: 30m
   chartRef:
     kind: OCIRepository
     name: metrics-server
+  # Runs in its own namespace, not kube-system, so require-harbor-images checks
+  # it. The image comes from the bootstrap/mirror/platform.yaml destination
+  # (ADR 0001); Bitnami charts refuse a non-Bitnami repository unless
+  # allowInsecureImages is set.
   values:
+    global:
+      imagePullSecrets:
+        - harbor-pull
+      security:
+        allowInsecureImages: true
+    image:
+      registry: ${HARBOR_HOST}
+      repository: ${HARBOR_PROJECT}/metrics-server/metrics-server
     apiService:
       create: true
     extraArgs:

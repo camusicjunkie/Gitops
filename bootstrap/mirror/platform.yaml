@@ -236,20 +236,90 @@ artifacts:
       limit: 1
 
   # apps/harbor, apps/headlamp, apps/metrics-server
+  # These charts pin their image tags by chart version, so each chart and its
+  # images are pinned together here: bump them in one change.
   - source: oci://registry-1.docker.io/goharbor/harbor-helm
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/charts/harbor-helm
     selector:
-      semver: "1.19.x"
+      semver: "=1.19.4"
+      limit: 1
+  - source: docker.io/goharbor/harbor-core
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-core
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/harbor-portal
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-portal
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/harbor-jobservice
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-jobservice
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/harbor-registryctl
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-registryctl
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/registry-photon
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/registry-photon
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/nginx-photon
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/nginx-photon
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/trivy-adapter-photon
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/trivy-adapter-photon
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/harbor-db
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-db
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
+      limit: 1
+  - source: docker.io/goharbor/valkey-photon
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/valkey-photon
+    selector:
+      regex:
+        pattern: '^v2\.15\.4$'
       limit: 1
   - source: oci://ghcr.io/headlamp-k8s/charts/headlamp
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/charts/headlamp
     selector:
-      semver: "*"
+      semver: "=0.46.0"
+      limit: 1
+  - source: ghcr.io/headlamp-k8s/headlamp
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/headlamp
+    selector:
+      regex:
+        pattern: '^v0\.46\.0$'
       limit: 1
   - source: oci://registry-1.docker.io/bitnamicharts/metrics-server
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/metrics-server/charts/metrics-server
     selector:
-      semver: "*"
+      semver: "=7.4.12"
+      limit: 1
+  # docker.io/bitnami no longer serves versioned tags; bitnamilegacy keeps the
+  # tag the 7.4.12 chart pins.
+  - source: docker.io/bitnamilegacy/metrics-server
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/metrics-server/metrics-server
+    selector:
+      regex:
+        pattern: '^0\.8\.0-debian-12-r4$'
       limit: 1
 
   # apps/stigman
@@ -259,6 +329,8 @@ artifacts:
     selector:
       semver: ">=8.4.0 <8.5.0"
       limit: 1
+  # The stigman HelmRelease's api.image.tag follows this through the
+  # management stig-manager ImagePolicy.
   - source: docker.io/nuwcdivnpt/stig-manager
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager
     selector:

@@ -2,7 +2,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: metrics-server
-  namespace: kube-system
+  namespace: metrics-server
 spec:
   interval: 1h
   url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/metrics-server/charts/metrics-server

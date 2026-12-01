@@ -4,10 +4,10 @@
 # the ambient profile, or privileged PSA on istio-system so `gatewayClassName:
 # istio` Gateways get a gateway Deployment and nothing joins a mesh.
 #
-# This cluster runs no Kyverno to rewrite images or sync secrets, so this
-# ResourceSet owns Namespace/istio-system, copies harbor-pull and harbor-ca from
-# flux-system, and configures OCIRepository sources and istiod global.hub
-# directly with zero patches.
+# This ResourceSet owns Namespace/istio-system, copies harbor-pull and harbor-ca
+# from flux-system, and names every chart and image at its Harbor path
+# (bootstrap/mirror/platform.yaml) directly with zero patches. inputs.version
+# is both the chart tag and the image tag, as the DHI charts pin them together.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:
@@ -23,6 +23,7 @@ spec:
       name: tcproutes.gateway.networking.k8s.io
   inputs:
     - namespace: istio-system
+      version: "1.32.0"
   resources:
     - apiVersion: v1
       kind: Namespace
@@ -62,7 +63,7 @@ spec:
           mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
           operation: copy
         ref:
-          tag: "1.32.0"
+          tag: << inputs.version >>
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       metadata:
@@ -97,7 +98,7 @@ spec:
           mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
           operation: copy
         ref:
-          tag: "1.32.0"
+          tag: << inputs.version >>
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       metadata:
@@ -116,9 +117,18 @@ spec:
           crds: CreateReplace
         driftDetection:
           mode: enabled
+        # The DHI chart sets image and global.proxy*.image to full dhi.io
+        # references, so they are reset to bare names that global.hub and
+        # global.tag complete (as apps/istio/controllers/istiod does).
         values:
           defaultRevision: default
+          image: pilot
           global:
             hub: "${HARBOR_HOST}/${HARBOR_PROJECT}/istio"
+            tag: << inputs.version >>
+            proxy:
+              image: proxyv2
+            proxy_init:
+              image: proxyv2
             imagePullSecrets:
               - harbor-pull

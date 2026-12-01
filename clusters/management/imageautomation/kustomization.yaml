@@ -8,7 +8,6 @@ resources:
   - keycloak
   - certmanager
   - cnpg
-  - harbor
   - headlamp
   - istiobase
   - istiod

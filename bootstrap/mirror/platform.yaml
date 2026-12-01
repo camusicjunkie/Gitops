@@ -89,49 +89,70 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/charts/kyverno
     includeReferrers: true
     selector:
-      semver: ">=3.10.0 <3.11.0"
+      semver: ">=3.9.0 <3.10.0"
       limit: 1
   - source: dhi.io/kyverno-background-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/background-controller
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno-cleanup-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/cleanup-controller
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyverno
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno-cli
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyverno-cli
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno-init
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyvernopre
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno-readiness-checker
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/readiness-checker
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/kyverno-reports-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/reports-controller
     includeReferrers: true
     selector:
-      semver: ">=1.20.0 <1.21.0"
+      regex:
+        pattern: '^(?P<version>1\.19\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
 
   # apps/istio

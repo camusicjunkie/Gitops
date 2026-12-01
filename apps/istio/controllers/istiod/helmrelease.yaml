@@ -12,14 +12,13 @@ spec:
     name: istiod
   # Images come from the bootstrap/mirror/platform.yaml destinations (ADR 0001).
   # The DHI chart sets image and global.proxy*.image to full dhi.io references,
-  # so they are reset to bare names that hub and tag complete. The tags follow
-  # the chart version through image automation.
+  # so they are reset to bare names that global.hub and global.tag complete
+  # (istiod falls back to them when the top-level hub and tag are unset). The
+  # tag follows the chart version through image automation.
   values:
     defaultRevision: default
     profile: ambient
-    hub: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio
     image: pilot
-    tag: "1.32.0" # {"$imagepolicy": "flux-system:istiod-chart:tag"}
     global:
       hub: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio
       tag: "1.32.0" # {"$imagepolicy": "flux-system:istiod-chart:tag"}

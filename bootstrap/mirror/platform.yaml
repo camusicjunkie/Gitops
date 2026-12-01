@@ -235,68 +235,9 @@ artifacts:
       semver: ">=18 <19"
       limit: 1
 
-  # apps/harbor, apps/headlamp, apps/metrics-server
+  # apps/headlamp, apps/metrics-server
   # These charts pin their image tags by chart version, so each chart and its
   # images are pinned together here: bump them in one change.
-  - source: oci://registry-1.docker.io/goharbor/harbor-helm
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/charts/harbor-helm
-    selector:
-      semver: "=1.19.4"
-      limit: 1
-  - source: docker.io/goharbor/harbor-core
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-core
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/harbor-portal
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-portal
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/harbor-jobservice
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-jobservice
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/harbor-registryctl
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-registryctl
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/registry-photon
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/registry-photon
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/nginx-photon
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/nginx-photon
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/trivy-adapter-photon
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/trivy-adapter-photon
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/harbor-db
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/harbor-db
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
-  - source: docker.io/goharbor/valkey-photon
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/harbor/valkey-photon
-    selector:
-      regex:
-        pattern: '^v2\.15\.4$'
-      limit: 1
   - source: oci://ghcr.io/headlamp-k8s/charts/headlamp
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/charts/headlamp
     selector:

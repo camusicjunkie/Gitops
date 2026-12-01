@@ -103,7 +103,7 @@ flowchart TD
 | Topic | What We Chose | Why We Chose It (Instead of Alternatives) |
 | :--- | :--- | :--- |
 | **Dynamic App Discovery** | `ArtifactGenerator` + `ResourceSetInputProvider` + `ResourceSet` | Eliminates manual `ks.yaml` registration files per app. Adding `apps/my-app/app/` automatically creates its `Kustomization` without editing `clusters/`. |
-| **Unit of Reconciliation** | One `Kustomization` per app and per infra stage | **Failure isolation**: a broken Helm chart or bad config in `stigman` only fails `stigman`, never blocking `harbor` or `cert-manager`. |
+| **Unit of Reconciliation** | One `Kustomization` per app and per infra stage | **Failure isolation**: a broken Helm chart or bad config in `stigman` only fails `stigman`, never blocking `headlamp` or `cert-manager`. |
 | **No Kustomize Overlays** | Single `apps/` catalog parameterized by `settings.yaml` | Avoids duplicating `apps/base`, `apps/staging`, `apps/production` trees. Staging and production run identical structure with different `APPS_SUBDOMAIN` values. |
 | **Shared Helm Defaults** | Feature gates on `FluxInstance` + strategic merge patches in `ResourceSet` | `DefaultToRetryOnFailure=true` and `CancelHealthCheckOnNewRevision=true` remove copy-pasted retry/remediation blocks from every `HelmRelease`. |
 | **Chart Source Format** | 100% `OCIRepository` with `layerSelector` | Standardizes all charts onto OCI artifacts so `flux mirror` / Harbor replication works identically for every component. |
@@ -140,7 +140,7 @@ flowchart TD
      ```
 
 3. **Why No Color-Specific Hostnames?**
-   * Adding `blue.` / `green.` hostnames breaks OIDC/SSO apps like Keycloak and Harbor (which validate a single configured external URL and redirect URI) and doubles DNS/certificate SAN complexity.
+   * Adding `blue.` / `green.` hostnames breaks OIDC/SSO apps like Keycloak and Headlamp (which validate a single configured external URL and redirect URI) and doubles DNS/certificate SAN complexity.
    * Instead, both colors serve `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`. Pre-cutover validation uses `curl --resolve <host>:443:<new-gateway-ip>`, and Infoblox DNS performs the instant cutover or rollback.
 
 ---
@@ -161,6 +161,6 @@ flowchart TD
 2. Practice testing an alternate cluster VIP without modifying DNS:
    ```bash
    curl --cacert internal-ca.crt \
-     --resolve harbor.staging.apps.example.local:443:10.96.150.65 \
-     https://harbor.staging.apps.example.local/
+     --resolve headlamp.staging.apps.example.local:443:10.96.150.65 \
+     https://headlamp.staging.apps.example.local/
    ```

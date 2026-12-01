@@ -15,8 +15,8 @@ This architecture combines the failure isolation and per-app granularity of [one
 
 | Environment | Path | `APPS_SUBDOMAIN` | Example Hostname |
 | :--- | :--- | :--- | :--- |
-| **Production** | `clusters/production` | `apps` | `https://harbor.apps.<network-domain>` |
-| **Staging** | `clusters/staging` | `staging.apps` | `https://harbor.staging.apps.<network-domain>` |
+| **Production** | `clusters/production` | `apps` | `https://headlamp.apps.<network-domain>` |
+| **Staging** | `clusters/staging` | `staging.apps` | `https://headlamp.staging.apps.<network-domain>` |
 
 ### Cluster Naming Convention
 
@@ -33,7 +33,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSet` generates each app's `Kustomization` dynamically—no manual registration lists.
 3. **No Artificial Layer Gates**:
    - `components.yaml` manages multi-stage infra (`cert-manager`, `istio`, `kyverno`, `cnpg`, `keycloak-operator`) with localized controller-to-config dependencies.
-   - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `harbor`, `stigman`) in parallel with zero cluster gates.
+   - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `stigman`) in parallel with zero cluster gates.
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
    - ResourceSet strategic merge patches inject CRD management (`Create` / `CreateReplace`) and drift detection (`enabled`) into all Helm releases.
@@ -101,7 +101,6 @@ d:/Gitops/
     ├── cnpg/
     │   ├── controllers/                # CloudNativePG operator
     │   └── configs/                    # keycloak/ (Cluster + db secret)
-    ├── harbor/app/                     # Harbor registry & httproute
     ├── headlamp/app/                   # Headlamp UI, httproute, secrets/, RBAC
     ├── stigman/app/                    # Stigman API, httproute, mysql/ backing store
     ├── cert-manager/
@@ -161,7 +160,7 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 | `VSPHERE_NS` | project / group | vSphere Supervisor namespace hosting CAPI `Cluster` objects |
 | `SUPERVISOR_KUBECONFIG` | project (File, protected) | Long-lived service account kubeconfig for the vSphere Namespace |
 | `INTERNAL_CA_BUNDLE` | project (File) | Internal CA bundle for `smoke-test` HTTPS checks |
-| `SMOKE_APPS` | project | Space-separated app hostnames to probe (e.g. `harbor headlamp keycloak`) |
+| `SMOKE_APPS` | project | Space-separated app hostnames to probe (e.g. `headlamp keycloak`) |
 | `TF_VAR_network_domain` | group | Network DNS suffix (set per GitLab instance, never committed) |
 | `TF_VAR_gitlab_deploy_token_username` | project (Masked, protected) | Flux Git Deploy Token username (`read_repository` only) |
 | `TF_VAR_gitlab_deploy_token` | project (Masked, protected) | Flux Git Deploy Token (`read_repository` only) |

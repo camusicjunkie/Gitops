@@ -24,7 +24,7 @@ sequenceDiagram
     Sup-->>CI: Return admin kubeconfig
     Note over CI: Inject HARBOR_* + TF_VAR_* secrets
     CI->>VKS: OpenTofu runs flux-operator-bootstrap Job
-    VKS-->>VKS: Create flux-system, harbor-pull, sops-age Secrets
+    VKS-->>VKS: Create flux-system, harbor-pull, harbor-ca, sops-age Secrets
     VKS-->>VKS: Create flux-runtime-info ConfigMap
     VKS-->>VKS: Install Flux Operator & FluxInstance
     CI->>VKS: smoke-test (curl --resolve via Gateway VIP)

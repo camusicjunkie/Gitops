@@ -6,13 +6,11 @@ metadata:
   annotations:
     fluxcd.controlplane.io/reconcile: "enabled"
     fluxcd.controlplane.io/reconcileEvery: "1h"
-    fluxcd.controlplane.io/reconcileArtifactEvery: "10m"
     fluxcd.controlplane.io/reconcileTimeout: "5m"
 spec:
   distribution:
     version: "2.10.x"
     registry: "${HARBOR_HOST}/${HARBOR_PROJECT}/flux"
-    artifact: "oci://${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-manifests"
     imagePullSecret: harbor-pull
   components:
     - source-controller

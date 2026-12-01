@@ -9,7 +9,7 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
 | File | Purpose |
 | :--- | :--- |
 | [`hosts.yaml`](hosts.yaml) | Registry credentials template for `flux mirror login` (rendered via `envsubst`) |
-| [`bootstrap.yaml`](bootstrap.yaml) | Day-0 bootstrap extras not covered by `flux operator distro mirror` (`flux-operator` chart, `flux-operator-bootstrap`, `gitlab-runner`, `gitlab-opentofu`, Trivy DBs) |
+| [`bootstrap.yaml`](bootstrap.yaml) | Day-0 bootstrap extras not covered by `flux operator distro mirror` (`flux-operator-bootstrap`, `gitlab-runner`, `gitlab-opentofu`, Trivy DBs) |
 | [`platform.yaml`](platform.yaml) | Steady-state `apps/` Helm charts and `dhi.io` hardened container images |
 | [`mirror.sh`](mirror.sh) | Wrapper script that authenticates and runs `flux operator distro mirror` + `flux mirror sync` |
 
@@ -23,7 +23,7 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
    * `HARBOR_HOST` (e.g. `harbor.example.local`)
    * `HARBOR_PROJECT` (e.g. `gitops`)
    * `HARBOR_USERNAME` / `HARBOR_PASSWORD` (robot or user with push access to `${HARBOR_PROJECT}`)
-   * Upstream pull credentials referenced in `hosts.yaml` (if pulling from authenticated registries): `DHI_USER` / `DHI_TOKEN`, `IRON_BANK_USER` / `IRON_BANK_TOKEN`
+   * Upstream pull credentials referenced in `hosts.yaml` (if pulling from authenticated registries): `DHI_USER` / `DHI_TOKEN`
 
 ---
 
@@ -42,10 +42,10 @@ Run [`mirror.sh`](mirror.sh) with the desired scope (`bootstrap`, `platform`, or
 ./mirror.sh platform
 ```
 
-To pin a specific Flux distribution stream (defaults to `2.10.x`):
+`flux operator distro mirror` brings every Flux image and chart: the controllers, the `flux-operator` image and chart, and the `flux-instance` chart. To pin the Flux distribution stream (defaults to `2.10.x`) or the Flux Operator release (defaults to `0.64.0`, which must equal `bootstrap/vks`'s `flux_operator_version`):
 
 ```bash
-FLUX_VERSION=2.10.x ./mirror.sh bootstrap
+FLUX_VERSION=2.10.x FLUX_OPERATOR_VERSION=0.64.0 ./mirror.sh bootstrap
 ```
 
 ### Air-Gapped Transfer Workflow

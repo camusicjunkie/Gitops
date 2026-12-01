@@ -41,6 +41,12 @@ variable "harbor_bootstrap_image" {
   description = "Image path for flux-operator-bootstrap inside <harbor_host>/<harbor_project>"
 }
 
+variable "flux_operator_version" {
+  type        = string
+  default     = "0.64.0"
+  description = "flux-operator chart and image version. Keep it equal to bootstrap/mirror/mirror.sh's FLUX_OPERATOR_VERSION, which mirrors only that release."
+}
+
 variable "harbor_operator_chart" {
   type        = string
   default     = "flux/charts/flux-operator"

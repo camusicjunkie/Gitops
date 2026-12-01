@@ -8,10 +8,6 @@ hosts:
     username: "${HARBOR_USERNAME}"
     credential:
       value: "${HARBOR_PASSWORD}"
-  - host: registry1.dso.mil
-    username: "${IRON_BANK_USER}"
-    credential:
-      value: "${IRON_BANK_TOKEN}"
   - host: dhi.io
     username: "${DHI_USER}"
     credential:

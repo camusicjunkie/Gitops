@@ -15,6 +15,11 @@ SCOPE="${1:-all}"
 # Flux version stream to mirror; uses existing FLUX_VERSION env var or defaults to "2.10.x".
 FLUX_VERSION="${FLUX_VERSION:-2.10.x}"
 
+# Flux Operator release whose manifests pick the images to mirror. It is the
+# operator image and chart version too, so keep it equal to bootstrap/vks's
+# flux_operator_version.
+FLUX_OPERATOR_VERSION="${FLUX_OPERATOR_VERSION:-0.64.0}"
+
 # Verify all four Harbor environment variables are set and non-empty before doing any work.
 # The ":?" syntax prints the message and aborts if a variable is missing.
 : "${HARBOR_HOST:?HARBOR_HOST must be set}"
@@ -47,7 +52,8 @@ case "${SCOPE}" in
   bootstrap)
     # Mirror core Flux controllers and manifests, then Day-0 bootstrap extras.
     flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable
+      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
+      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
     sync_config "${DIR}/bootstrap.yaml"
     ;;
   platform)
@@ -57,7 +63,8 @@ case "${SCOPE}" in
   all)
     # Mirror everything: Flux distro, bootstrap extras, and steady-state platform artifacts.
     flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable
+      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
+      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
     sync_config "${DIR}/bootstrap.yaml"
     sync_config "${DIR}/platform.yaml"
     ;;

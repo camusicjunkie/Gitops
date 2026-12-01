@@ -56,6 +56,14 @@ module "flux_operator_bootstrap" {
   gitops_resources = {
     operator_chart = {
       repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_operator_chart}"
+      version    = var.flux_operator_version
+      # The image `flux operator distro mirror` copied next to the chart.
+      values_yaml = yamlencode({
+        image = {
+          repository  = "${var.harbor_host}/${var.harbor_project}/flux/flux-operator"
+          pullSecrets = [{ name = "harbor-pull" }]
+        }
+      })
     }
     instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/instance.yaml", {
       HARBOR_HOST    = var.harbor_host

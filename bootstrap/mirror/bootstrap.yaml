@@ -1,18 +1,13 @@
 # Mirrors the bootstrap extras that `flux operator distro mirror` does not
-# cover. Render with envsubst before syncing:
+# cover. The distro mirror (see mirror.sh) brings every Flux image and chart:
+# the controllers, the flux-operator image and chart, and the flux-instance
+# chart. Render with envsubst before syncing:
 #   envsubst < bootstrap/mirror/bootstrap.yaml > /tmp/mirror-bootstrap.yaml
-#   flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-#     --version 2.10.x --variant upstream-alpine --immutable
 #   flux mirror sync /tmp/mirror-bootstrap.yaml --no-progress
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
 charts:
-  - name: flux-operator
-    source: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
-    destination: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/flux/charts
-    version: "*"
-    limit: 2
   - name: gitlab-runner
     source: https://charts.gitlab.io
     destination: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/charts

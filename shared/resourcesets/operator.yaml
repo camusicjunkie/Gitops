@@ -47,6 +47,11 @@ spec:
             valuesKey: client-secret
             targetPath: web.config.authentication.oauth2.clientSecret
         values:
+          # The image `flux operator distro mirror` copied next to the chart.
+          image:
+            repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator
+            pullSecrets:
+              - name: harbor-pull
           web:
             config:
               baseURL: https://flux.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}

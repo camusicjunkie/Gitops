@@ -6,6 +6,10 @@
 # Notes:
 # - Gateway API CRDs are vendored in-repo (apps/istio/controllers/gatewayapi/crds.yaml).
 # - Secrets use Flux-native SOPS + age (no sealed-secrets controller).
+# - dhi.io images also carry floating tags (1.32, 1), which a semver selector
+#   ranks equal to X.Y.0 and may copy instead of the X.Y.Z tag Git pins. DHI
+#   image selectors therefore match the full version with a regex; DHI charts
+#   have no floating tags.
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
@@ -184,25 +188,37 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/cni
     includeReferrers: true
     selector:
-      semver: ">=1.32.0 <1.33.0"
+      regex:
+        pattern: '^(?P<version>1\.32\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/ztunnel
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/ztunnel
     includeReferrers: true
     selector:
-      semver: ">=1.32.0 <1.33.0"
+      regex:
+        pattern: '^(?P<version>1\.32\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/istio-pilot
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/pilot
     includeReferrers: true
     selector:
-      semver: ">=1.32.0 <1.33.0"
+      regex:
+        pattern: '^(?P<version>1\.32\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: dhi.io/istio-proxyv2
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/proxyv2
     includeReferrers: true
     selector:
-      semver: ">=1.32.0 <1.33.0"
+      regex:
+        pattern: '^(?P<version>1\.32\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
 
   # apps/keycloak
@@ -210,7 +226,10 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak
     includeReferrers: true
     selector:
-      semver: ">=26.8.0 <27.0.0"
+      regex:
+        pattern: '^(?P<version>26\.[0-9]+\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   - source: quay.io/keycloak/keycloak-operator
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator
@@ -232,7 +251,10 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/postgres/postgresql
     includeReferrers: true
     selector:
-      semver: ">=18 <19"
+      regex:
+        pattern: '^(?P<version>18\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
 
   # apps/headlamp, apps/metrics-server
@@ -268,7 +290,10 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/mysql8
     includeReferrers: true
     selector:
-      semver: ">=8.4.0 <8.5.0"
+      regex:
+        pattern: '^(?P<version>8\.4\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
   # The stigman HelmRelease's api.image.tag follows this through the
   # management stig-manager ImagePolicy.

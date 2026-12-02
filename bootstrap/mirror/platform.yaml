@@ -19,6 +19,17 @@
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
+# Helm charts published only to an HTTP/S Helm repository. The chart name is
+# appended to the destination: headlamp lands at .../headlamp/charts/headlamp.
+charts:
+  # apps/headlamp: its OCI chart (ghcr.io/headlamp-k8s/charts/headlamp) is not
+  # public. Pinned with its image below.
+  - name: headlamp
+    source: https://kubernetes-sigs.github.io/headlamp/
+    destination: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/charts
+    version: "=0.46.0"
+    limit: 1
+
 artifacts:
   # apps/cert-manager
   - source: dhi.io/cert-manager-chart
@@ -265,12 +276,8 @@ artifacts:
 
   # apps/headlamp, apps/metrics-server
   # These charts pin their image tags by chart version, so each chart and its
-  # images are pinned together here: bump them in one change.
-  - source: ghcr.io/headlamp-k8s/charts/headlamp
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/charts/headlamp
-    selector:
-      semver: "=0.46.0"
-      limit: 1
+  # images are pinned together here (headlamp's chart is under charts below):
+  # bump them in one change.
   - source: ghcr.io/headlamp-k8s/headlamp
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/headlamp
     selector:

@@ -54,6 +54,47 @@ spec:
       # The DHI MySQL image runs as 65532, so the data volume must be its group's.
       securityContext:
         fsGroup: 65532
+      # The DHI MySQL entrypoint creates only root: it ignores MYSQL_DATABASE,
+      # MYSQL_USER and MYSQL_PASSWORD and has no /docker-entrypoint-initdb.d.
+      # This writes the stigman database and user as SQL that mysqld runs on
+      # every start (--init-file, through the entrypoint's MYSQL_OPTIONS), so
+      # a changed stigman-db-password applies on the next restart.
+      initContainers:
+        - name: init-sql
+          image: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/mysql8:8.4.13 # {"$imagepolicy": "flux-system:mysql:tag"}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: STIGMAN_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: stigman-db-password
+          command:
+            - /bin/sh
+            - -c
+            # $VAR, not ${VAR}: Flux postBuild substitution only replaces the
+            # braced form. The image has no sed, so the password goes in as hex
+            # and MySQL's QUOTE() escapes it.
+            - |
+              set -eu
+              PW_HEX=$(printf '%s' "$STIGMAN_DB_PASSWORD" | od -An -v -tx1 | tr -d ' \n')
+              umask 077
+              cat > /init/stigman.sql <<EOF
+              CREATE DATABASE IF NOT EXISTS stigman;
+              SET @pw = QUOTE(CONVERT(UNHEX('$PW_HEX') USING utf8mb4));
+              SET @sql = CONCAT('CREATE USER IF NOT EXISTS ''stigman''@''%'' IDENTIFIED BY ', @pw);
+              PREPARE stmt FROM @sql;
+              EXECUTE stmt;
+              SET @sql = CONCAT('ALTER USER ''stigman''@''%'' IDENTIFIED BY ', @pw);
+              PREPARE stmt FROM @sql;
+              EXECUTE stmt;
+              DEALLOCATE PREPARE stmt;
+              SET @pw = NULL, @sql = NULL;
+              GRANT ALL PRIVILEGES ON stigman.* TO 'stigman'@'%';
+              EOF
+          volumeMounts:
+            - name: init-sql
+              mountPath: /init
       containers:
         - name: mysql
           image: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/mysql8:8.4.13 # {"$imagepolicy": "flux-system:mysql:tag"}
@@ -67,15 +108,8 @@ spec:
                 secretKeyRef:
                   name: mysql-secret
                   key: root-db-password
-            - name: MYSQL_DATABASE
-              value: stigman
-            - name: MYSQL_USER
-              value: stigman
-            - name: MYSQL_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: mysql-secret
-                  key: stigman-db-password
+            - name: MYSQL_OPTIONS
+              value: --init-file=/init/stigman.sql
           resources:
             requests:
               cpu: 250m
@@ -110,6 +144,9 @@ spec:
               mountPath: /etc/mysql/my.cnf
               subPath: my.cnf
               readOnly: true
+            - name: init-sql
+              mountPath: /init
+              readOnly: true
       volumes:
         - name: mysql-config
           configMap:
@@ -117,6 +154,11 @@ spec:
             items:
               - key: my.cnf
                 path: my.cnf
+        # Holds the stigman password, so it stays in memory.
+        - name: init-sql
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
   volumeClaimTemplates:
     - metadata:
         name: mysql-data

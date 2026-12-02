@@ -28,7 +28,7 @@ spec:
     api:
       image:
         repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager
-        tag: "1.6.19" # {"$imagepolicy": "flux-system:stig-manager:tag"}
+        tag: "1.6.20" # {"$imagepolicy": "flux-system:stig-manager:tag"}
       db:
         # Our StatefulSet's Service in this namespace.
         host: mysql.stigman.svc.cluster.local

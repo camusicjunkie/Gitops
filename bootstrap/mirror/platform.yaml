@@ -10,6 +10,12 @@
 #   ranks equal to X.Y.0 and may copy instead of the X.Y.Z tag Git pins. DHI
 #   image selectors therefore match the full version with a regex; DHI charts
 #   have no floating tags.
+# - A selector that admits a range keeps the last 3 tags (limit: 3), so the tag
+#   Git pins stays in Harbor after upstream ships newer ones, until image
+#   automation moves Git. A selector pinned to one version keeps limit: 1.
+#   dhi.io lists only the newest patch of each line (older patches still pull
+#   by tag), so there the limit cannot reach back; Harbor keeps the tags a
+#   previous sync copied, as `flux mirror` never deletes at the destination.
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
@@ -23,7 +29,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/cert-manager-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-controller
     includeReferrers: true
@@ -32,7 +38,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/cert-manager-webhook
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-webhook
     includeReferrers: true
@@ -41,7 +47,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/cert-manager-cainjector
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-cainjector
     includeReferrers: true
@@ -50,7 +56,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/cert-manager-startupapicheck
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-startupapicheck
     includeReferrers: true
@@ -59,7 +65,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   # HTTP-01 solver Pods that cert-manager creates for ACME challenges
   - source: dhi.io/cert-manager-acmesolver
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-acmesolver
@@ -69,7 +75,7 @@ artifacts:
         pattern: '^(?P<version>1\.21\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
 
   # apps/cnpg
   - source: dhi.io/cloudnative-pg-chart
@@ -77,7 +83,7 @@ artifacts:
     includeReferrers: true
     selector:
       semver: ">=0.29.0 <0.30.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/cloudnative-pg
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/cloudnative-pg
     includeReferrers: true
@@ -86,7 +92,7 @@ artifacts:
         pattern: '^(?P<version>1\.30\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
 
   # apps/kyverno
   - source: dhi.io/kyverno-chart
@@ -94,7 +100,7 @@ artifacts:
     includeReferrers: true
     selector:
       semver: ">=3.9.0 <3.10.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-background-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/background-controller
     includeReferrers: true
@@ -103,7 +109,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-cleanup-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/cleanup-controller
     includeReferrers: true
@@ -112,7 +118,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyverno
     includeReferrers: true
@@ -121,7 +127,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-cli
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyverno-cli
     includeReferrers: true
@@ -130,7 +136,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-init
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/kyvernopre
     includeReferrers: true
@@ -139,7 +145,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-readiness-checker
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/readiness-checker
     includeReferrers: true
@@ -148,7 +154,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/kyverno-reports-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/kyverno/reports-controller
     includeReferrers: true
@@ -157,7 +163,7 @@ artifacts:
         pattern: '^(?P<version>1\.19\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
 
   # apps/istio
   - source: dhi.io/istio-base-chart
@@ -165,25 +171,25 @@ artifacts:
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/istio-discovery-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/istiod
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/istio-cni-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/cni
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/ztunnel-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/ztunnel
     includeReferrers: true
     selector:
       semver: ">=1.32.0 <1.33.0"
-      limit: 1
+      limit: 3
   - source: dhi.io/istio-install-cni
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/cni
     includeReferrers: true
@@ -192,7 +198,7 @@ artifacts:
         pattern: '^(?P<version>1\.32\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/ztunnel
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/ztunnel
     includeReferrers: true
@@ -201,7 +207,7 @@ artifacts:
         pattern: '^(?P<version>1\.32\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/istio-pilot
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/pilot
     includeReferrers: true
@@ -210,7 +216,7 @@ artifacts:
         pattern: '^(?P<version>1\.32\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: dhi.io/istio-proxyv2
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/proxyv2
     includeReferrers: true
@@ -219,7 +225,7 @@ artifacts:
         pattern: '^(?P<version>1\.32\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
 
   # apps/keycloak
   - source: dhi.io/keycloak
@@ -230,7 +236,7 @@ artifacts:
         pattern: '^(?P<version>26\.[0-9]+\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   - source: quay.io/keycloak/keycloak-operator
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator
     selector:
@@ -294,16 +300,16 @@ artifacts:
         pattern: '^(?P<version>8\.4\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
-      limit: 1
+      limit: 3
   # The stigman HelmRelease's api.image.tag follows this through the
   # management stig-manager ImagePolicy.
   - source: docker.io/nuwcdivnpt/stig-manager
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager
     selector:
       semver: ">=1.6.0 <1.7.0"
-      limit: 1
+      limit: 3
   - source: oci://registry.gitlab.com/gitops55624/flux/stigman
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/charts/stigman
     selector:
       semver: "*"
-      limit: 1
+      limit: 3

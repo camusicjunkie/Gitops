@@ -266,7 +266,7 @@ artifacts:
   # apps/headlamp, apps/metrics-server
   # These charts pin their image tags by chart version, so each chart and its
   # images are pinned together here: bump them in one change.
-  - source: oci://ghcr.io/headlamp-k8s/charts/headlamp
+  - source: ghcr.io/headlamp-k8s/charts/headlamp
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/headlamp/charts/headlamp
     selector:
       semver: "=0.46.0"
@@ -277,7 +277,7 @@ artifacts:
       regex:
         pattern: '^v0\.46\.0$'
       limit: 1
-  - source: oci://registry-1.docker.io/bitnamicharts/metrics-server
+  - source: registry-1.docker.io/bitnamicharts/metrics-server
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/metrics-server/charts/metrics-server
     selector:
       semver: "=7.4.12"
@@ -308,7 +308,7 @@ artifacts:
     selector:
       semver: ">=1.6.0 <1.7.0"
       limit: 3
-  - source: oci://registry.gitlab.com/gitops55624/flux/stigman
+  - source: registry.gitlab.com/gitops55624/flux/stigman
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/charts/stigman
     selector:
       semver: "*"

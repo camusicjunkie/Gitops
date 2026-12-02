@@ -10,9 +10,12 @@ spec:
     - alias: repo
       kind: GitRepository
       name: flux-system
+  # The apps ResourceSetInputProvider selects on this label.
+  # source.extensions.fluxcd.io/generator is reserved: source-watcher sets it
+  # to this generator's UID.
   commonMetadata:
     labels:
-      source.extensions.fluxcd.io/generator: apps
+      app.kubernetes.io/part-of: apps
   pathPattern: "@repo/apps/{app}/app"
   artifacts:
     - name: "app-{app}"

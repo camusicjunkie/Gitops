@@ -6,5 +6,7 @@ metadata:
 spec:
   type: ExternalArtifact
   selectors:
+    # The label the apps ArtifactGenerator (generator.yaml) sets through
+    # commonMetadata on every ExternalArtifact it makes.
     - matchLabels:
-        source.extensions.fluxcd.io/generator: apps
+        app.kubernetes.io/part-of: apps

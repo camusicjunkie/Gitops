@@ -47,6 +47,12 @@ module "flux_operator_bootstrap" {
 
   revision = var.bootstrap_revision
 
+  # The module (0.10.0 is the latest) gives the Job no imagePullSecrets,
+  # volumes or CA input, only image, affinity, tolerations, host_network and
+  # env. So the nodes must pull this image from Harbor with their own registry
+  # credentials, and the Job's helm pull of the operator chart from Harbor
+  # trusts only the CAs inside the image: Harbor's CA has to be in it (a
+  # site-built image, set through harbor_bootstrap_image).
   job = {
     image = {
       repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_bootstrap_image}"

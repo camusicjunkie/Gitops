@@ -52,6 +52,20 @@ spec:
             repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator
             pullSecrets:
               - name: harbor-pull
+          # The operator pulls OCI artifacts from Harbor, so it trusts the
+          # Harbor CA. Go still loads the system roots from /etc/ssl/certs.
+          # Keep in step with bootstrap/vks/main.tf's operator_chart values.
+          extraVolumes:
+            - name: harbor-ca
+              secret:
+                secretName: harbor-ca
+          extraVolumeMounts:
+            - name: harbor-ca
+              mountPath: /etc/harbor-ca
+              readOnly: true
+          extraEnvs:
+            - name: SSL_CERT_FILE
+              value: /etc/harbor-ca/ca.crt
           web:
             config:
               baseURL: https://flux.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}

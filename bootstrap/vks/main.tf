@@ -57,12 +57,18 @@ module "flux_operator_bootstrap" {
     operator_chart = {
       repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_operator_chart}"
       version    = var.flux_operator_version
-      # The image `flux operator distro mirror` copied next to the chart.
+      # The image `flux operator distro mirror` copied next to the chart, and
+      # trust in the Harbor CA (managed secret harbor-ca) for the OCI artifacts
+      # the operator pulls from Harbor; Go still loads the system roots from
+      # /etc/ssl/certs. Keep in step with shared/resourcesets/operator.yaml.
       values_yaml = yamlencode({
         image = {
           repository  = "${var.harbor_host}/${var.harbor_project}/flux/flux-operator"
           pullSecrets = [{ name = "harbor-pull" }]
         }
+        extraVolumes      = [{ name = "harbor-ca", secret = { secretName = "harbor-ca" } }]
+        extraVolumeMounts = [{ name = "harbor-ca", mountPath = "/etc/harbor-ca", readOnly = true }]
+        extraEnvs         = [{ name = "SSL_CERT_FILE", value = "/etc/harbor-ca/ca.crt" }]
       })
     }
     instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/instance.yaml", {

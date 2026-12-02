@@ -56,14 +56,20 @@ spec:
                 - -c
                 # $VAR, not ${VAR}: Flux postBuild substitution only replaces
                 # the braced form. The DHI image has no gzip, so dumps are plain SQL.
+                # The dump is written to a .partial file and renamed only on
+                # success, so a failed dump never counts toward the last 7.
                 - |
                   set -e
                   TS=$(date +%Y%m%d-%H%M%S)
                   OUT="/backup/stigman-$TS.sql"
+                  TMP="$OUT.partial"
+                  rm -f /backup/stigman-*.sql.partial
+                  trap 'rm -f "$TMP"' EXIT
                   echo "Dumping stigman -> $OUT"
                   mysqldump -h mysql -u root -p"$MYSQL_ROOT_PASSWORD" \
                     --single-transaction --routines --triggers --events \
-                    --result-file="$OUT" stigman
+                    --result-file="$TMP" stigman
+                  mv "$TMP" "$OUT"
                   echo "Backup complete: $(ls -lh "$OUT")"
                   echo "Pruning to last 7 backups..."
                   ls -1t /backup/stigman-*.sql | tail -n +8 | xargs -r rm -f

@@ -10,6 +10,15 @@ spec:
   chartRef:
     kind: OCIRepository
     name: istiod
+  # istiod sets its validating webhook's failurePolicy and caBundle once it is
+  # ready, so drift detection (on through the ResourceSet patch) skips them.
+  driftDetection:
+    ignore:
+      - target:
+          kind: ValidatingWebhookConfiguration
+        paths:
+          - /webhooks/0/failurePolicy
+          - /webhooks/0/clientConfig/caBundle
   # Images come from the bootstrap/mirror/platform.yaml destinations (ADR 0001).
   # The DHI chart sets image and global.proxy*.image to full dhi.io references,
   # so they are reset to bare names that global.hub and global.tag complete

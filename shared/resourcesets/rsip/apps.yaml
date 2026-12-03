@@ -6,7 +6,7 @@ metadata:
 spec:
   type: ExternalArtifact
   selectors:
-    # The label the apps ArtifactGenerator (generator.yaml) sets through
+    # The label the apps ArtifactGenerator (generators/apps.yaml) sets through
     # commonMetadata on every ExternalArtifact it makes.
     - matchLabels:
         app.kubernetes.io/part-of: apps

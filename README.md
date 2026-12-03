@@ -28,12 +28,12 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
 
 1. **Per-App Unit of Reconciliation**: Every workload and platform component has its own dedicated Flux `Kustomization`. Modifying one app reconciles **only** that app.
 2. **Zero `ks.yaml` Sprawl & Dynamic Auto-Discovery**:
-   - `ArtifactGenerator` (`generator.yaml`) automatically scans `apps/{app}/app` and emits `ExternalArtifact` objects.
-   - `ResourceSetInputProvider` (`rsip.yaml`) feeds these discovered paths into `apps.yaml`.
-   - `ResourceSet` generates each app's `Kustomization` dynamically—no manual registration lists.
-3. **No Artificial Layer Gates**:
-   - `components.yaml` manages multi-stage infra (`cert-manager`, `istio`, `kyverno`, `cnpg`, `keycloak-operator`) with localized controller-to-config dependencies.
-   - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `stigman`) in parallel with zero cluster gates.
+   - `ArtifactGenerator`s (`generators/apps.yaml`, `generators/components.yaml`) automatically scan `apps/{app}/app` and `apps/{component}/controllers` and emit `ExternalArtifact` objects.
+   - `ResourceSetInputProvider`s (`rsip/apps.yaml`, `rsip/components.yaml`) feed these discovered paths into `apps.yaml`, `controllers.yaml` and `configs.yaml`.
+   - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
+3. **Two Stages of Components, Then Apps**:
+   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`): the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
+   - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `stigman`) in parallel once the components are Ready.
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
    - ResourceSet strategic merge patches inject CRD management (`Create` / `CreateReplace`) and drift detection (`enabled`) into all Helm releases.
@@ -49,7 +49,7 @@ Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, and `GIT_REPO_URL`.
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
 3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN` and `GATEWAY_CLUSTERIP`.
-4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `components.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
+4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
 5. **Strict Substitution (`StrictPostBuildSubstitutions=true`)** fails reconciliation if any variable is missing. Manifests containing literal `${...}` syntax (such as Keycloak realm JSON or MySQL shell scripts) carry the `kustomize.toolkit.fluxcd.io/substitute: disabled` annotation.
 
 ---
@@ -70,7 +70,7 @@ d:/Gitops/
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
-│   ├── resourcesets/                   # generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
+│   ├── resourcesets/                   # generators/, rsip/, controllers.yaml, configs.yaml, apps.yaml, operator.yaml
 │   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │
@@ -136,7 +136,7 @@ To onboard a new application `my-service`:
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
    `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`. Every image the app runs is named at its Harbor path, `${HARBOR_HOST}/${HARBOR_PROJECT}/<destination>` from `bootstrap/mirror/platform.yaml` (add the chart and its images there), with `harbor-pull` as an image pull secret (ADR 0001). The `require-harbor-images` Kyverno policy reports any image that is not, except in `kube-system`, `kube-public` and `kube-node-lease`, so do not deploy into those.
-3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). Do not add a `Namespace` to the folder. Components list their namespaces as inputs of `shared/resourcesets/components.yaml`.
+3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`, which the `component-controllers` `ResourceSet` creates. A component that needs Namespace labels adds them with a `Namespace` manifest annotated `kustomize.toolkit.fluxcd.io/ssa: Merge` and `kustomize.toolkit.fluxcd.io/prune: disabled` (as `apps/istio-system/controllers/namespace.yaml` does). App and component folder names must differ, since each owns the namespace of its name.
 4. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---
@@ -185,9 +185,9 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
 * **Pairs** must hold the same value. Rotate both sides together:
-  * `apps/headlamp/app/secrets/oidc.yaml` and `apps/keycloak/configs/configcli/secrets/headlamp.yaml`
-  * `shared/resourcesets/secret.yaml` and `apps/keycloak/configs/configcli/secrets/flux-web.yaml`
-  * `apps/keycloak/configs/secret.yaml` and `apps/keycloak/configs/configcli/secret.yaml` (Keycloak admin password)
+  * `apps/headlamp/app/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
+  * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/flux-web.yaml`
+  * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secret.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
 * **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
@@ -234,7 +234,7 @@ Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management c
 * **NetApp:** a snapshot policy on the datastore behind the management cluster's StorageClass. The devcontainer spec puts volume backups out of scope, but in-place upgrades and a mistaken PVC deletion both depend on the admins' volumes surviving. Ask the storage engineer; SnapMirror to another site covers losing the datastore.
 * **Harbor and GitLab** settings for the devcontainer Releases (tag immutability, the `image-updates` merge request with `[skip ci]`): the devcontainer repository's Release Owner guide, "Settings outside this repository".
 
-**Gateway API and Istio versions.** Both `apps/istio/controllers/gatewayapi/crds.yaml` and `clusters/management/gatewayapi/crds.yaml` vendor the **standard** v1.7.0 bundle, and Istio is 1.32.0: Istio reads TCPRoute at `v1` (GA in Gateway API v1.6.0) only from 1.31 (istio/istio#60766); 1.30 read `v1alpha2`, which the standard channel no longer serves. From v1.7.0 the bundle carries a `safe-upgrades` ValidatingAdmissionPolicy (Kubernetes 1.30+) that refuses CRD downgrades. Istio 1.31+ publishes upstream charts at `blob.istio.io/istio-release/charts` (OCI: `ghcr.io/istio/release/charts`); this repository mirrors DHI's builds (`bootstrap/mirror/platform.yaml`).
+**Gateway API and Istio versions.** Both `apps/istio-system/controllers/gatewayapi/crds.yaml` and `clusters/management/gatewayapi/crds.yaml` vendor the **standard** v1.7.0 bundle, and Istio is 1.32.0: Istio reads TCPRoute at `v1` (GA in Gateway API v1.6.0) only from 1.31 (istio/istio#60766); 1.30 read `v1alpha2`, which the standard channel no longer serves. From v1.7.0 the bundle carries a `safe-upgrades` ValidatingAdmissionPolicy (Kubernetes 1.30+) that refuses CRD downgrades. Istio 1.31+ publishes upstream charts at `blob.istio.io/istio-release/charts` (OCI: `ghcr.io/istio/release/charts`); this repository mirrors DHI's builds (`bootstrap/mirror/platform.yaml`).
 
 ### Blue/Green Cutover & Retirement
 

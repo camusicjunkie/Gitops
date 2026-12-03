@@ -21,7 +21,7 @@ spec:
       expression: >-
         !(object.metadata.name in [
           'flux-system', 'istio-system', 'cert-manager', 'kyverno',
-          'cnpg-system', 'metrics-server', 'kube-system', 'kube-public', 'kube-node-lease'
+          'cnpg', 'metrics-server', 'kube-system', 'kube-public', 'kube-node-lease'
         ])
   validations:
     - message: "Application namespaces must set label istio.io/dataplane-mode: ambient."

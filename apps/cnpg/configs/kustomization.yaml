@@ -1,4 +1,6 @@
+# Every component has a configs folder (the component-configs ResourceSet
+# builds ./configs for each); the CNPG Clusters live with the component that
+# uses them, such as apps/sso/configs/database.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources:
-  - keycloak
+resources: []

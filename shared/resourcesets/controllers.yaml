@@ -1,0 +1,92 @@
+# Every apps/<component>/controllers folder is a component: the components
+# ArtifactGenerator (generators/components.yaml) packs its controllers/ and
+# configs/ into ExternalArtifact component-<component>, and the components
+# ResourceSetInputProvider (rsip/components.yaml) exports one input per
+# artifact, with the folder name as inputs.component. A new component needs
+# only its folder.
+#
+# A component runs in the namespace named after its folder, which the
+# controllers ResourceSet creates with harbor-ca and harbor-pull copied from
+# flux-system (fluxcd.controlplane.io/copyFrom only works on objects a
+# ResourceSet applies). prune: disabled keeps the namespace and its data when
+# the folder is renamed or removed.
+#
+# Every controllers Kustomization is Ready before any configs Kustomization
+# starts, so configs can use any component's CRDs.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: component-controllers
+  namespace: flux-system
+  annotations:
+    fluxcd.controlplane.io/reconcileTimeout: "20m"
+spec:
+  wait: true
+  inputsFrom:
+    - kind: ResourceSetInputProvider
+      name: components
+  resources:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: << inputs.component >>
+        annotations:
+          fluxcd.controlplane.io/prune: disabled
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: harbor-ca
+        namespace: << inputs.component >>
+        annotations:
+          fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
+      type: Opaque
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: harbor-pull
+        namespace: << inputs.component >>
+        annotations:
+          fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
+      type: kubernetes.io/dockerconfigjson
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: << inputs.component >>
+        namespace: << inputs.provider.namespace >>
+      spec:
+        interval: 1h
+        retryInterval: 2m
+        timeout: 5m
+        prune: true
+        wait: true
+        sourceRef:
+          kind: ExternalArtifact
+          name: << inputs.name >>
+        path: ./controllers
+        decryption:
+          provider: sops
+          secretRef:
+            name: sops-age
+        postBuild:
+          substituteFrom:
+            - kind: ConfigMap
+              name: cluster-settings
+            - kind: ConfigMap
+              name: flux-runtime-info
+              optional: true
+        patches:
+          - target:
+              kind: HelmRelease
+              labelSelector: helm-defaults notin (disabled)
+            patch: |
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: _
+              spec:
+                install:
+                  crds: Create
+                upgrade:
+                  crds: CreateReplace
+                driftDetection:
+                  mode: enabled

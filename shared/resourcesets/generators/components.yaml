@@ -1,0 +1,28 @@
+# One artifact per component folder (apps/<component>/controllers), holding
+# its controllers/ and configs/ for the ResourceSets in controllers.yaml and
+# configs.yaml.
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: components
+  namespace: flux-system
+  annotations:
+    source.extensions.fluxcd.io/reconcileEvery: "10m"
+spec:
+  sources:
+    - alias: repo
+      kind: GitRepository
+      name: flux-system
+  # The components ResourceSetInputProvider selects on this label.
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: components
+  pathPattern: "@repo/apps/{component}/controllers"
+  artifacts:
+    - name: "component-{component}"
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/apps/{component}/controllers/**"
+          to: "@artifact/controllers/"
+        - from: "@repo/apps/{component}/configs/**"
+          to: "@artifact/configs/"

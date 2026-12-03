@@ -4,7 +4,7 @@
 #   flux mirror sync /tmp/mirror-platform.yaml --no-progress
 #
 # Notes:
-# - Gateway API CRDs are vendored in-repo (apps/istio/controllers/gatewayapi/crds.yaml).
+# - Gateway API CRDs are vendored in-repo (apps/istio-system/controllers/gatewayapi/crds.yaml).
 # - Secrets use Flux-native SOPS + age (no sealed-secrets controller).
 # - dhi.io images also carry floating tags (1.32, 1), which a semver selector
 #   ranks equal to X.Y.0 and may copy instead of the X.Y.Z tag Git pins. DHI
@@ -166,7 +166,7 @@ artifacts:
       sortBy: semver
       limit: 3
 
-  # apps/istio
+  # apps/istio-system
   - source: dhi.io/istio-base-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/charts/base
     includeReferrers: true
@@ -228,7 +228,7 @@ artifacts:
       sortBy: semver
       limit: 3
 
-  # apps/keycloak
+  # apps/sso
   - source: dhi.io/keycloak
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak
     includeReferrers: true

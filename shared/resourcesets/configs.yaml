@@ -1,0 +1,75 @@
+# The configs/ half of every component (see controllers.yaml): one
+# <component>-configs Kustomization per apps/<component> folder, started once
+# every controllers Kustomization is Ready so configs can use any CRD.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: component-configs
+  namespace: flux-system
+  annotations:
+    fluxcd.controlplane.io/reconcileTimeout: "20m"
+spec:
+  dependsOn:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSet
+      name: component-controllers
+      namespace: flux-system
+      ready: true
+  wait: true
+  inputsFrom:
+    - kind: ResourceSetInputProvider
+      name: components
+  resources:
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: << inputs.component >>-configs
+        namespace: << inputs.provider.namespace >>
+      spec:
+        interval: 1h
+        retryInterval: 2m
+        timeout: 10m
+        prune: true
+        wait: true
+        # kstatus counts these CRs as current before they are Ready, so wait
+        # would not cover the database or Keycloak.
+        healthCheckExprs:
+          - apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+          - apiVersion: k8s.keycloak.org/v2beta1
+            kind: Keycloak
+            current: >-
+              status.observedGeneration == metadata.generation &&
+              status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+        sourceRef:
+          kind: ExternalArtifact
+          name: << inputs.name >>
+        path: ./configs
+        decryption:
+          provider: sops
+          secretRef:
+            name: sops-age
+        postBuild:
+          substituteFrom:
+            - kind: ConfigMap
+              name: cluster-settings
+            - kind: ConfigMap
+              name: flux-runtime-info
+              optional: true
+        patches:
+          - target:
+              kind: HelmRelease
+              labelSelector: helm-defaults notin (disabled)
+            patch: |
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: _
+              spec:
+                install:
+                  crds: Create
+                upgrade:
+                  crds: CreateReplace
+                driftDetection:
+                  mode: enabled

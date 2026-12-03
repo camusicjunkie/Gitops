@@ -47,10 +47,10 @@ flowchart TD
 
     subgraph Orchestration["2. Dynamic Orchestration"]
         TopKS["Kustomization: flux-system"]
-        Gen["ArtifactGenerator: apps"]
-        RSIP["ResourceSetInputProvider"]
+        Gen["ArtifactGenerators: apps, components"]
+        RSIP["ResourceSetInputProviders: apps, components"]
         RSApps["ResourceSet: apps"]
-        RSComp["ResourceSet: components"]
+        RSComp["ResourceSets: component-controllers, component-configs"]
     end
 
     subgraph Workloads["3. Per-App Reconciliation"]
@@ -64,7 +64,7 @@ flowchart TD
     Runtime --> TopKS
     TopKS --> Settings
     TopKS --> Gen --> RSIP --> RSApps
-    TopKS --> RSComp
+    RSIP --> RSComp
 
     RSApps --> AppKS
     RSComp --> AppKS

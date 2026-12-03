@@ -2,7 +2,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: cnpg
-  namespace: cnpg-system
+  namespace: cnpg
 spec:
   interval: 1h
   url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/charts/cloudnative-pg

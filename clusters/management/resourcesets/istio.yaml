@@ -127,7 +127,7 @@ spec:
                 - /webhooks/0/clientConfig/caBundle
         # The DHI chart sets image and global.proxy*.image to full dhi.io
         # references, so they are reset to bare names that global.hub and
-        # global.tag complete (as apps/istio/controllers/istiod does).
+        # global.tag complete (as apps/istio-system/controllers/istiod does).
         values:
           defaultRevision: default
           image: pilot

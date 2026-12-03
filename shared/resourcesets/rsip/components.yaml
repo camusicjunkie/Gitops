@@ -1,0 +1,12 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata:
+  name: components
+  namespace: flux-system
+spec:
+  type: ExternalArtifact
+  selectors:
+    # The label the components ArtifactGenerator (generators/components.yaml)
+    # sets through commonMetadata on every ExternalArtifact it makes.
+    - matchLabels:
+        app.kubernetes.io/part-of: components

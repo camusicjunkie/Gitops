@@ -7,7 +7,7 @@ spec:
   dependsOn:
     - apiVersion: fluxcd.controlplane.io/v1
       kind: ResourceSet
-      name: components
+      name: component-configs
       namespace: flux-system
       ready: true
   inputsFrom:

@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-ca-trust
+  namespace: stigman
+spec:
+  # Only the CA matters: the CA issuer writes its certificate to ca.crt in this
+  # Secret, which the stigman HelmRelease mounts for NODE_EXTRA_CA_CERTS so the
+  # API trusts *.apps hosts. The leaf itself is unused.
+  secretName: internal-ca-trust
+  issuerRef:
+    name: ${CLUSTER_ISSUER}
+    kind: ClusterIssuer
+    group: cert-manager.io
+  commonName: stigman-internal-ca-trust
+  dnsNames:
+    - stigman-api.stigman.svc
+  privateKey:
+    rotationPolicy: Always

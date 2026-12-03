@@ -70,7 +70,7 @@ d:/Gitops/
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
-│   ├── resourcesets/                   # namespaces.yaml, generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
+│   ├── resourcesets/                   # generator.yaml, rsip.yaml, apps.yaml, components.yaml, operator.yaml
 │   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │
@@ -136,7 +136,7 @@ To onboard a new application `my-service`:
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
    `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`. Every image the app runs is named at its Harbor path, `${HARBOR_HOST}/${HARBOR_PROJECT}/<destination>` from `bootstrap/mirror/platform.yaml` (add the chart and its images there), with `harbor-pull` as an image pull secret (ADR 0001). The `require-harbor-images` Kyverno policy reports any image that is not, except in `kube-system`, `kube-public` and `kube-node-lease`, so do not deploy into those.
-3. **Add the namespace** as an input of `shared/resourcesets/namespaces.yaml`. That `ResourceSet` owns every Workload cluster namespace and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies).
+3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). Do not add a `Namespace` to the folder. Components list their namespaces as inputs of `shared/resourcesets/components.yaml`.
 4. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---

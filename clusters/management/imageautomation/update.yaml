@@ -25,5 +25,5 @@ spec:
     push:
       branch: image-updates
   update:
-    path: ./apps
+    path: ./
     strategy: Setters

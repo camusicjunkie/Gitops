@@ -18,7 +18,7 @@ spec:
     profile: ambient
     hub: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio
     image: cni
-    tag: "1.32.0" # {"$imagepolicy": "flux-system:istio-cni-chart:tag"}
+    tag: "1.32.1" # {"$imagepolicy": "flux-system:istio-cni-chart:tag"}
     global:
       # The ambient profile sets variant: distroless; the mirror has no such tags.
       variant: ""

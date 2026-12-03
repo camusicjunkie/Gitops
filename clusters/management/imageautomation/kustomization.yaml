@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - gitrepository.yaml
   - update.yaml
+  - update-management.yaml
   - mysql
   - configcli
   - keycloak

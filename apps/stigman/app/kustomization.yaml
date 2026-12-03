@@ -4,4 +4,3 @@ resources:
   - mysql
   - ocirepository.yaml
   - helmrelease.yaml
-  - httproute.yaml

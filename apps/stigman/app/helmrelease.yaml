@@ -9,22 +9,22 @@ spec:
     kind: OCIRepository
     name: stigman
   # The image comes from the bootstrap/mirror/platform.yaml destination
-  # (ADR 0001). The chart has no imagePullSecrets value, so a post-renderer
-  # adds harbor-pull to the API Deployment.
-  postRenderers:
-    - kustomize:
-        patches:
-          - target:
-              kind: Deployment
-            patch: |
-              - op: add
-                path: /spec/template/spec/imagePullSecrets
-                value:
-                  - name: harbor-pull
+  # (ADR 0001).
   values:
+    imagePullSecrets:
+      - name: harbor-pull
     mysql:
-      # We run our own MySQL 8.4 StatefulSet (mysql/mysql.yaml); disable the bundled one.
+      # We run our own MySQL 8.4 StatefulSet (mysql/mysql.yaml); the chart's
+      # bundled one expects the Docker Hub image, not the DHI one.
       enabled: false
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: main-gateway
+          namespace: istio-system
+          sectionName: https
+      hostnames:
+        - stigman.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
     api:
       image:
         repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager

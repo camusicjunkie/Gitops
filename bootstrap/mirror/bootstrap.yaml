@@ -7,13 +7,6 @@
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
-charts:
-  - name: gitlab-runner
-    source: https://charts.gitlab.io
-    destination: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/charts
-    version: "*"
-    limit: 2
-
 artifacts:
   # flux-operator-bootstrap Job image (used by the OpenTofu bootstrap module)
   - source: ghcr.io/controlplaneio-fluxcd/flux-operator-bootstrap
@@ -23,7 +16,14 @@ artifacts:
       limit: 3
     includeReferrers: true
 
-  # GitLab runner stack for bootstrap or CI automation jobs
+  # GitLab runner stack for bootstrap or CI automation jobs. The hardened
+  # chart needs no init container, unlike the upstream chart.
+  - source: dhi.io/gitlab-runner-chart
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/charts/gitlab-runner
+    includeReferrers: true
+    selector:
+      semver: "*"
+      limit: 2
   - source: dhi.io/gitlab-runner
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/gitlab-runner
     includeReferrers: true

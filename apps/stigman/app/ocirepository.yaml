@@ -12,4 +12,4 @@ spec:
   secretRef:
     name: harbor-pull
   ref:
-    tag: "0.1.0" # {"$imagepolicy": "flux-system:stigman-chart:tag"}
+    tag: "0.6.0" # {"$imagepolicy": "flux-system:stigman-chart:tag"}

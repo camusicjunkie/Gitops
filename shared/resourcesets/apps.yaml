@@ -13,7 +13,34 @@ spec:
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: apps
+  # Each app runs in the namespace named after its folder (apps/<app>/app), so a
+  # new folder gets its namespace and the harbor-ca and harbor-pull Secrets with
+  # no edit here (fluxcd.controlplane.io/copyFrom only works on objects a
+  # ResourceSet applies). prune: disabled keeps the namespace and its data when
+  # the folder is renamed or removed.
   resources:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: << inputs.app >>
+        annotations:
+          fluxcd.controlplane.io/prune: disabled
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: harbor-ca
+        namespace: << inputs.app >>
+        annotations:
+          fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
+      type: Opaque
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: harbor-pull
+        namespace: << inputs.app >>
+        annotations:
+          fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
+      type: kubernetes.io/dockerconfigjson
     - apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       metadata:

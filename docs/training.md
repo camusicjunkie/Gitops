@@ -148,7 +148,7 @@ flowchart TD
 ## Hands-On Lab Exercises
 
 ### Lab 1: Onboard a New Application (15 mins)
-1. Create `apps/podinfo/app/` with `ocirepository.yaml`, `helmrelease.yaml`, `httproute.yaml`, and `kustomization.yaml`, and add `podinfo` as an input of `shared/resourcesets/namespaces.yaml`.
+1. Create `apps/podinfo/app/` with `ocirepository.yaml`, `helmrelease.yaml`, `httproute.yaml`, and `kustomization.yaml`. Its resources go in the `podinfo` namespace, which the `apps` `ResourceSet` creates with the Harbor Secrets.
 2. Set the `HTTPRoute` hostname to `podinfo.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`.
 3. Run `kubectl kustomize clusters/staging` locally to verify valid YAML without touching `clusters/`.
 

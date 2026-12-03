@@ -305,7 +305,8 @@ artifacts:
     selector:
       semver: ">=1.6.0 <1.7.0"
       limit: 3
-  - source: registry.gitlab.com/gitops55624/flux/stigman
+  # Built and published by github.com/camusicjunkie/charts.
+  - source: ghcr.io/camusicjunkie/charts/stigman
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/charts/stigman
     selector:
       semver: "*"

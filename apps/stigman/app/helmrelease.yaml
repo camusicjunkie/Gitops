@@ -44,14 +44,14 @@ spec:
       # Keycloak resolves backchannel URLs dynamically (apps/sso/configs/keycloak.yaml),
       # so in-cluster discovery advertises an in-cluster http jwks_uri: no
       # hairpin through the gateway.
-      # Trust the internal CA for any https call to *.apps hosts
-      # (internal-ca.yaml).
+      # STIGMAN_OIDC_CA_CERTS trusts the internal CA (internal-ca.yaml) for
+      # the API's OIDC discovery and JWKS calls only.
       extraEnv:
         - name: STIGMAN_LOG_LEVEL
           value: "3"
         - name: STIGMAN_INIT_IMPORT_STIGS
           value: "false"
-        - name: NODE_EXTRA_CA_CERTS
+        - name: STIGMAN_OIDC_CA_CERTS
           value: /etc/ssl/internal-ca/ca.crt
       extraVolumes:
         - name: internal-ca

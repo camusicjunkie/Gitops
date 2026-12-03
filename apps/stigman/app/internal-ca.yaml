@@ -5,8 +5,8 @@ metadata:
   namespace: stigman
 spec:
   # Only the CA matters: the CA issuer writes its certificate to ca.crt in this
-  # Secret, which the stigman HelmRelease mounts for NODE_EXTRA_CA_CERTS so the
-  # API trusts *.apps hosts. The leaf itself is unused.
+  # Secret, which the stigman HelmRelease mounts for STIGMAN_OIDC_CA_CERTS so
+  # the API trusts Keycloak's *.apps host. The leaf itself is unused.
   secretName: internal-ca-trust
   issuerRef:
     name: ${CLUSTER_ISSUER}

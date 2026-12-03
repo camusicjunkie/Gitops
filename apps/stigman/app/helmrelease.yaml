@@ -41,10 +41,26 @@ spec:
         clientProvider: https://keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}/realms/midworld
         clientId: stigman
         jwtPrivilegesClaim: resource_access.stigman.roles
-      # JWKS hairpin: Keycloak's discovery advertises the external https jwks_uri.
-      # The api follows it, so map that FQDN to the istio gateway ClusterIP so the
-      # HTTPS fetch hairpins back through the gateway -> Keycloak.
-      hostAliases:
-        - ip: ${GATEWAY_CLUSTERIP}
-          hostnames:
-            - keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
+      # Keycloak resolves backchannel URLs dynamically (apps/sso/configs/keycloak.yaml),
+      # so in-cluster discovery advertises an in-cluster http jwks_uri: no
+      # hairpin through the gateway.
+      # Trust the internal CA for any https call to *.apps hosts
+      # (internal-ca.yaml).
+      extraEnv:
+        - name: STIGMAN_LOG_LEVEL
+          value: "3"
+        - name: STIGMAN_INIT_IMPORT_STIGS
+          value: "false"
+        - name: NODE_EXTRA_CA_CERTS
+          value: /etc/ssl/internal-ca/ca.crt
+      extraVolumes:
+        - name: internal-ca
+          secret:
+            secretName: internal-ca-trust
+            items:
+              - key: ca.crt
+                path: ca.crt
+      extraVolumeMounts:
+        - name: internal-ca
+          mountPath: /etc/ssl/internal-ca
+          readOnly: true

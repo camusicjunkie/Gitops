@@ -34,3 +34,7 @@ spec:
   # External URL Keycloak advertises (OIDC discovery, redirects, admin console).
   hostname:
     hostname: https://keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
+    # Backchannel URLs (token, jwks, userinfo) follow the request, so in-cluster
+    # clients that discover via keycloak-service get in-cluster http URLs and
+    # need no gateway hairpin. The issuer stays the external hostname.
+    backchannelDynamic: true

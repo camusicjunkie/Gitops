@@ -30,7 +30,7 @@ spec:
     image: pilot
     global:
       hub: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio
-      tag: "1.32.0" # {"$imagepolicy": "flux-system:istiod-chart:tag"}
+      tag: "1.32.1" # {"$imagepolicy": "flux-system:istiod-chart:tag"}
       # The ambient profile sets variant: distroless; the mirror has no such tags.
       variant: ""
       proxy:

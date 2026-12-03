@@ -23,7 +23,7 @@ spec:
       name: tcproutes.gateway.networking.k8s.io
   inputs:
     - namespace: istio-system
-      version: "1.32.0"
+      version: "1.32.1" # {"$imagepolicy": "flux-system:istiod-chart:tag"}
   resources:
     - apiVersion: v1
       kind: Namespace

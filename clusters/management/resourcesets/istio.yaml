@@ -78,8 +78,17 @@ spec:
           crds: Create
         upgrade:
           crds: CreateReplace
+        # defaultRevision renders istiod-default-validator in this chart, and
+        # istiod sets its failurePolicy and caBundle once it is ready, so drift
+        # detection skips them.
         driftDetection:
           mode: enabled
+          ignore:
+            - target:
+                kind: ValidatingWebhookConfiguration
+              paths:
+                - /webhooks/0/failurePolicy
+                - /webhooks/0/clientConfig/caBundle
         values:
           defaultRevision: default
     - apiVersion: source.toolkit.fluxcd.io/v1

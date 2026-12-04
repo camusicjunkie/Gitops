@@ -13,7 +13,8 @@ Background + the decision: `../../docs/adr` and the memory
 ## Files
 
 ```
-config-cli-job.yaml          CronJob (+ ad-hoc Job) that runs config-cli
+cronjob.yaml                 CronJob that runs config-cli every 30 min (+ ad-hoc Jobs)
+job.yaml                     Job that runs it once on apply and on every realm change
 admin-secret-sealed.yaml     admin creds for the admin API (placeholder — SEAL)
 kustomization.yaml           builds the realm ConfigMap from realm-config/*
 realm-config/

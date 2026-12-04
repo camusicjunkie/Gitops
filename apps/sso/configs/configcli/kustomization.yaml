@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: sso
 resources:
   - cronjob.yaml
+  - job.yaml
   - secret.yaml
   - secrets
 
@@ -18,3 +19,16 @@ configMapGenerator:
       - 25roles.yaml=realm/roles.yaml
       - 27scopemappings.yaml=realm/scopemappings.yaml
       - 40groups.yaml=realm/groups.yaml
+
+# The run-once Job uses the CronJob's pod template, so only the CronJob is edited.
+replacements:
+  - source:
+      kind: CronJob
+      name: keycloak-config-cli
+      fieldPath: spec.jobTemplate.spec.template
+    targets:
+      - select:
+          kind: Job
+          name: keycloak-config-cli-apply
+        fieldPaths:
+          - spec.template

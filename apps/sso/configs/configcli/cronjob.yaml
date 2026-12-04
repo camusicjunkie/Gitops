@@ -3,7 +3,8 @@
 # via the Keycloak admin API. Replaces the create-only KeycloakRealmImport (which
 # cannot add the gitlab/flux-web clients to an already-existing realm).
 #
-# Runs as a CronJob (re-reconciles on a schedule) AND can be triggered ad-hoc:
+# Runs as a CronJob (re-reconciles on a schedule), once on apply and on every
+# realm change via job.yaml (which copies this pod template), and ad-hoc:
 #   kubectl create job -n sso --from=cronjob/keycloak-config-cli kcc-manual
 #
 # remote-state ON (default, per upstream docs) => purges ONLY resources config-cli
@@ -77,6 +78,9 @@ spec:
                       key: client-secret
                 - name: KEYCLOAK_AVAILABILITYCHECK_ENABLED
                   value: "true"
+                # job.yaml runs while Keycloak may still be starting.
+                - name: KEYCLOAK_AVAILABILITYCHECK_TIMEOUT
+                  value: 300s
                 - name: IMPORT_FILES_LOCATIONS
                   value: /config/*.yaml
                 - name: IMPORT_REMOTESTATE_ENABLED

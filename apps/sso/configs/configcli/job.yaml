@@ -1,0 +1,27 @@
+# keycloak-config-cli, run once as soon as Flux applies it. The CronJob alone
+# leaves a new cluster without the midworld realm for up to 30 min, and stigman
+# crash-loops until the realm exists.
+#
+# spec.template is copied from the CronJob by the replacement in
+# kustomization.yaml, so the two never drift. That template mounts the realm
+# ConfigMap by its hash-suffixed name: a change to the realm files (or an image
+# bump) changes this Job's template, and the force annotation makes Flux delete
+# and recreate the immutable Job, which runs the import again right away.
+#
+# sso-configs waits for this Job to complete, so a failed import shows as
+# sso-configs not Ready.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-config-cli-apply
+  namespace: sso
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: Enabled
+spec:
+  # Keycloak is applied in the same Kustomization and may still be starting;
+  # the availability check waits KEYCLOAK_AVAILABILITYCHECK_TIMEOUT per try.
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: Never
+      containers: [] # replaced by the CronJob's pod template

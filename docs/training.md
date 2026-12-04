@@ -50,7 +50,7 @@ flowchart TD
         Gen["ArtifactGenerators: apps, components"]
         RSIP["ResourceSetInputProviders: apps, components"]
         RSApps["ResourceSet: apps"]
-        RSComp["ResourceSets: component-controllers, component-configs"]
+        RSComp["ResourceSets: namespaces, component-controllers, component-configs"]
     end
 
     subgraph Workloads["3. Per-App Reconciliation"]

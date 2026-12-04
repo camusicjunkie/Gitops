@@ -46,7 +46,8 @@ spec:
       image:
         repository: background-controller
     reportsController:
-      enabled: false
+      # PolicyReports show what Audit-mode policies would deny.
+      enabled: true
       image:
         repository: reports-controller
     cleanupController:

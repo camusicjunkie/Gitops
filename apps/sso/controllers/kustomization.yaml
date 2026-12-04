@@ -6,6 +6,7 @@ kind: Kustomization
 namespace: sso
 
 resources:
+  - namespace.yaml
   # vendored upstream (keycloak-k8s-resources @ 26.8.2) — see update.sh
   - crds/keycloaks.k8s.keycloak.org.yml
   - crds/keycloakrealmimports.k8s.keycloak.org.yml

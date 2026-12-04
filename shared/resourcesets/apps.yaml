@@ -17,12 +17,15 @@ spec:
   # new folder gets its namespace and the harbor-ca and harbor-pull Secrets with
   # no edit here (fluxcd.controlplane.io/copyFrom only works on objects a
   # ResourceSet applies). prune: disabled keeps the namespace and its data when
-  # the folder is renamed or removed.
+  # the folder is renamed or removed. Every app namespace joins the Istio ambient
+  # mesh; require-ambient-dataplane checks the namespaces this ResourceSet owns.
   resources:
     - apiVersion: v1
       kind: Namespace
       metadata:
         name: << inputs.app >>
+        labels:
+          istio.io/dataplane-mode: ambient
         annotations:
           fluxcd.controlplane.io/prune: disabled
     - apiVersion: v1

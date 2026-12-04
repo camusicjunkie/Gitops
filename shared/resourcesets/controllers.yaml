@@ -2,14 +2,11 @@
 # ArtifactGenerator (generators/components.yaml) packs its controllers/ and
 # configs/ into ExternalArtifact component-<component>, and the components
 # ResourceSetInputProvider (rsip/components.yaml) exports one input per
-# artifact, with the folder name as inputs.component. A new component needs
-# only its folder.
+# artifact, with the folder name as inputs.component.
 #
 # A component runs in the namespace named after its folder, which the
-# controllers ResourceSet creates with harbor-ca and harbor-pull copied from
-# flux-system (fluxcd.controlplane.io/copyFrom only works on objects a
-# ResourceSet applies). prune: disabled keeps the namespace and its data when
-# the folder is renamed or removed.
+# namespaces ResourceSet (namespaces.yaml) creates with its labels and the
+# Harbor Secrets. A new component needs its folder and an entry there.
 #
 # Every controllers Kustomization is Ready before any configs Kustomization
 # starts, so configs can use any component's CRDs.
@@ -21,33 +18,17 @@ metadata:
   annotations:
     fluxcd.controlplane.io/reconcileTimeout: "20m"
 spec:
+  dependsOn:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSet
+      name: namespaces
+      namespace: flux-system
+      ready: true
   wait: true
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: components
   resources:
-    - apiVersion: v1
-      kind: Namespace
-      metadata:
-        name: << inputs.component >>
-        annotations:
-          fluxcd.controlplane.io/prune: disabled
-    - apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-ca
-        namespace: << inputs.component >>
-        annotations:
-          fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
-      type: Opaque
-    - apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-pull
-        namespace: << inputs.component >>
-        annotations:
-          fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
-      type: kubernetes.io/dockerconfigjson
     - apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       metadata:

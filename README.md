@@ -32,7 +32,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSetInputProvider`s (`rsip/apps.yaml`, `rsip/components.yaml`) feed these discovered paths into `apps.yaml`, `controllers.yaml` and `configs.yaml`.
    - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
 3. **Two Stages of Components, Then Apps**:
-   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`): the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
+   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
    - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `stigman`) in parallel once the components are Ready.
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
@@ -70,7 +70,7 @@ d:/Gitops/
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
-│   ├── resourcesets/                   # generators/, rsip/, controllers.yaml, configs.yaml, apps.yaml, operator.yaml
+│   ├── resourcesets/                   # generators/, rsip/, namespaces.yaml, controllers.yaml, configs.yaml, apps.yaml, operator.yaml
 │   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │
@@ -136,7 +136,7 @@ To onboard a new application `my-service`:
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
    `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`. Every image the app runs is named at its Harbor path, `${HARBOR_HOST}/${HARBOR_PROJECT}/<destination>` from `bootstrap/mirror/platform.yaml` (add the chart and its images there), with `harbor-pull` as an image pull secret (ADR 0001). The `require-harbor-images` Kyverno policy reports any image that is not, except in `kube-system`, `kube-public` and `kube-node-lease`, so do not deploy into those.
-3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`, which the `component-controllers` `ResourceSet` creates. A component that needs Namespace labels adds them with a `Namespace` manifest annotated `kustomize.toolkit.fluxcd.io/ssa: Merge` and `kustomize.toolkit.fluxcd.io/prune: disabled` (as `apps/istio-system/controllers/namespace.yaml` does). App and component folder names must differ, since each owns the namespace of its name.
+3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`. The `namespaces` `ResourceSet` (`shared/resourcesets/namespaces.yaml`) creates it, so a new component also needs an entry there, with any Namespace labels it needs (as `istio-system` and `sso` have). Do not add a `Namespace` to a component folder either: the Flux Operator strips labels that kustomize-controller applied to a Namespace it owns. App and component folder names must differ, since each owns the namespace of its name.
 4. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---

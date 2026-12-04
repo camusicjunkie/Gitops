@@ -1,5 +1,10 @@
 # Ensures application namespaces are enrolled in Istio ambient mode.
 # Start with KYVERNO_VALIDATION_ACTION=Audit in settings.yaml, then switch to Deny.
+#
+# Checks only the namespaces the apps ResourceSet creates, which Flux Operator
+# labels with its name when it applies them. Components, system namespaces and
+# cluster add-ons are out of scope; a component joins the mesh with its own
+# Namespace label (apps/sso/controllers/namespace.yaml).
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -16,13 +21,9 @@ spec:
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
         resources: ["namespaces"]
-  matchConditions:
-    - name: exclude-system-namespaces
-      expression: >-
-        !(object.metadata.name in [
-          'flux-system', 'istio-system', 'cert-manager', 'kyverno',
-          'cnpg', 'metrics-server', 'kube-system', 'kube-public', 'kube-node-lease'
-        ])
+    objectSelector:
+      matchLabels:
+        resourceset.fluxcd.controlplane.io/name: apps
   validations:
     - message: "Application namespaces must set label istio.io/dataplane-mode: ambient."
       expression: "object.metadata.?labels['istio.io/dataplane-mode'].orValue('') == 'ambient'"

@@ -104,8 +104,8 @@ d:/Gitops/
     │   ├── controllers/                # CloudNativePG operator
     │   └── configs/                    # keycloak/ (Cluster + db secret)
     ├── headlamp/
-    │   ├── controllers/                # Headlamp UI, secrets/, cluster-admin binding
-    │   └── configs/                    # httproute
+    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
+    │   └── configs/                    # Headlamp UI, internal CA trust, httproute
     ├── stigman/app/                    # Stigman API, httproute, mysql/ backing store
     ├── cert-manager/
     │   ├── controllers/                # cert-manager

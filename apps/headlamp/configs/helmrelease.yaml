@@ -20,8 +20,13 @@ spec:
       repository: ${HARBOR_PROJECT}/headlamp/headlamp
     imagePullSecrets:
       - name: harbor-pull
+    # Headlamp fetches Keycloak's discovery document from the external
+    # hostname, whose gateway certificate the internal CA signs
+    # (certificate.yaml); -oidc-ca-file trusts it for OIDC calls only.
     config:
       inCluster: true
+      extraArgs:
+        - -oidc-ca-file=/etc/ssl/internal-ca/ca.crt
       oidc:
         clientID: headlamp
         issuerURL: https://keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}/realms/midworld
@@ -31,5 +36,16 @@ spec:
       create: false
     serviceAccount:
       create: true
+    volumes:
+      - name: internal-ca
+        secret:
+          secretName: internal-ca-trust
+          items:
+            - key: ca.crt
+              path: ca.crt
+    volumeMounts:
+      - name: internal-ca
+        mountPath: /etc/ssl/internal-ca
+        readOnly: true
     ingress:
       enabled: false

@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-ca-trust
+  namespace: headlamp
+spec:
+  # Only the CA matters: the CA issuer writes its certificate to ca.crt in this
+  # Secret, which the headlamp HelmRelease mounts for -oidc-ca-file so Headlamp
+  # trusts Keycloak's *.apps host. The leaf itself is unused.
+  secretName: internal-ca-trust
+  issuerRef:
+    name: ${CLUSTER_ISSUER}
+    kind: ClusterIssuer
+    group: cert-manager.io
+  commonName: headlamp-internal-ca-trust
+  dnsNames:
+    - headlamp.headlamp.svc
+  privateKey:
+    rotationPolicy: Always

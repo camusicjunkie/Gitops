@@ -3,6 +3,8 @@ kind: ResourceSet
 metadata:
   name: apps
   namespace: flux-system
+  annotations:
+    fluxcd.controlplane.io/reconcileTimeout: "20m"
 spec:
   dependsOn:
     - apiVersion: fluxcd.controlplane.io/v1
@@ -10,6 +12,9 @@ spec:
       name: component-configs
       namespace: flux-system
       ready: true
+  # wait here and on each app Kustomization makes Ready mean every app's
+  # objects (HelmReleases included) are healthy, not only applied.
+  wait: true
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: apps
@@ -83,8 +88,9 @@ spec:
       spec:
         interval: 1h
         retryInterval: 2m
-        timeout: 5m
+        timeout: 10m
         prune: true
+        wait: true
         serviceAccountName: app-<< inputs.app >>
         sourceRef:
           kind: ExternalArtifact

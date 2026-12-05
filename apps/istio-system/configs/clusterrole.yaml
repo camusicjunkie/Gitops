@@ -1,0 +1,24 @@
+# Apps run as ServiceAccounts bound to admin in their namespace (ADR 0002),
+# and admin does not cover Istio's AuthorizationPolicies, which an app needs to
+# admit callers from other namespaces (ADR 0003). The aggregate-to-admin label
+# adds these rules to admin wherever it is bound.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: istio-authorizationpolicies-admin
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+rules:
+  - apiGroups:
+      - security.istio.io
+    resources:
+      - authorizationpolicies
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - patch
+      - delete
+      - deletecollection

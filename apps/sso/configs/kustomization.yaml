@@ -6,3 +6,4 @@ resources:
   - keycloak.yaml
   - configcli
   - httproute.yaml
+  - networkpolicy.yaml

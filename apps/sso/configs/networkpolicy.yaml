@@ -1,0 +1,21 @@
+# The Keycloak operator's keycloak-network-policy admits only Keycloak's own
+# ports. In the ambient mesh, traffic from other meshed pods (config-cli,
+# stigman, the gateway) reaches Keycloak through ztunnel's HBONE port, 15008,
+# which that policy drops. NetworkPolicies add up, so this opens 15008 and
+# leaves the operator's policy as it is.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-hbone
+  namespace: sso
+spec:
+  podSelector:
+    matchLabels:
+      app: keycloak
+      app.kubernetes.io/instance: keycloak
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 15008
+          protocol: TCP

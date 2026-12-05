@@ -7,7 +7,7 @@
 #
 # This group is DEDICATED to Headlamp — it is not the flux-admins group or any other
 # app's group. The group object itself is declared in
-# infrastructure/configs/keycloak-config-cli/realm-config/40-groups.yaml; membership
+# apps/sso/configs/configcli/realm/groups.yaml; membership
 # is data, managed in Keycloak, not in Git.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

@@ -32,8 +32,8 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSetInputProvider`s (`rsip/apps.yaml`, `rsip/components.yaml`) feed these discovered paths into `apps.yaml`, `controllers.yaml` and `configs.yaml`.
    - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
 3. **Two Stages of Components, Then Apps**:
-   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
-   - `apps.yaml` manages standalone applications (`metrics-server`, `headlamp`, `stigman`) in parallel once the components are Ready.
+   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`, `metrics-server`, `headlamp`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
+   - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. An app may create only namespaced objects in its own namespace; anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component (ADR 0002).
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
    - ResourceSet strategic merge patches inject CRD management (`Create` / `CreateReplace`) and drift detection (`enabled`) into all Helm releases.
@@ -97,11 +97,15 @@ d:/Gitops/
 │       └── receiver.yaml
 │
 └── apps/                               # Shared catalog (Single Source of Truth, 0 duplicate manifests)
-    ├── metrics-server/app/
+    ├── metrics-server/
+    │   ├── controllers/                # metrics-server (ClusterRole, APIService)
+    │   └── configs/                    # empty
     ├── cnpg/
     │   ├── controllers/                # CloudNativePG operator
     │   └── configs/                    # keycloak/ (Cluster + db secret)
-    ├── headlamp/app/                   # Headlamp UI, httproute, secrets/, RBAC
+    ├── headlamp/
+    │   ├── controllers/                # Headlamp UI, secrets/, cluster-admin binding
+    │   └── configs/                    # httproute
     ├── stigman/app/                    # Stigman API, httproute, mysql/ backing store
     ├── cert-manager/
     │   ├── controllers/                # cert-manager
@@ -185,7 +189,7 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
 * **Pairs** must hold the same value. Rotate both sides together:
-  * `apps/headlamp/app/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
+  * `apps/headlamp/controllers/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
   * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/flux-web.yaml`
   * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secret.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.

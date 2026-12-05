@@ -3,8 +3,8 @@
 #
 # Checks only the namespaces the apps ResourceSet creates, which Flux Operator
 # labels with its name when it applies them. Components, system namespaces and
-# cluster add-ons are out of scope; a component joins the mesh with its own
-# Namespace label (apps/sso/controllers/namespace.yaml).
+# cluster add-ons are out of scope; a component joins the mesh with the label
+# its entry in shared/resourcesets/namespaces.yaml gives its Namespace.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

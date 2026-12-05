@@ -21,5 +21,5 @@ groups:
   # Headlamp admins — cluster-admin via the Headlamp UI. Dedicated to Headlamp,
   # NOT shared with any other app. k8s side: ClusterRoleBinding headlamp-admins ->
   # Group "oidc:headlamp-admins" (the kube-apiserver adds the "oidc:" prefix via
-  # --oidc-groups-prefix) at infrastructure/controllers/headlamp-rbac.yaml.
+  # --oidc-groups-prefix) at apps/headlamp/controllers/clusterrolebinding.yaml.
   - name: headlamp-admins

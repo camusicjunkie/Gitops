@@ -1,0 +1,23 @@
+# Apps run as ServiceAccounts bound to admin in their namespace (ADR 0002),
+# and admin does not cover Gateway API routes. The aggregate-to-admin label
+# adds these rules to admin wherever it is bound.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gateway-api-routes-admin
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+rules:
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - httproutes
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - patch
+      - delete
+      - deletecollection

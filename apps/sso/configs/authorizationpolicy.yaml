@@ -1,0 +1,65 @@
+# ztunnel denies every inbound connection to sso except from sso itself, and
+# the policies after the first two name the callers from other namespaces
+# (ADR 0003). The namespaces ResourceSet can't create these: it runs before
+# Istio's CRDs exist.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-nothing
+  namespace: sso
+spec: {}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: sso
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces:
+              - sso
+---
+# The gateway serves the Keycloak hostname, and stigman's API fetches OIDC
+# discovery and JWKS from keycloak-service directly.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keycloak
+  namespace: sso
+spec:
+  selector:
+    matchLabels:
+      app: keycloak
+      app.kubernetes.io/instance: keycloak
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-system/sa/main-gateway-istio
+              - cluster.local/ns/stigman/sa/default
+      to:
+        - operation:
+            ports:
+              - "8080"
+---
+# The CNPG operator polls each instance's status port. It isn't in the mesh,
+# so it has no identity to match: the port is open to any caller.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keycloak-db-status
+  namespace: sso
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: keycloak-db
+  action: ALLOW
+  rules:
+    - to:
+        - operation:
+            ports:
+              - "8000"

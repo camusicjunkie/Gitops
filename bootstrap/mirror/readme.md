@@ -11,15 +11,17 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
 | [`hosts.yaml`](hosts.yaml) | Registry credentials template for `flux mirror login` (rendered via `envsubst`) |
 | [`bootstrap.yaml`](bootstrap.yaml) | Day-0 bootstrap extras not covered by `flux operator distro mirror` (`flux-operator-bootstrap`, `gitlab-runner`, `gitlab-opentofu`, Trivy DBs) |
 | [`platform.yaml`](platform.yaml) | Steady-state `apps/` Helm charts and `dhi.io` hardened container images |
-| [`mirror.sh`](mirror.sh) | Wrapper script that authenticates and runs `flux operator distro mirror` + `flux mirror sync` |
+| [`mirror.sh`](mirror.sh) | Wrapper script that authenticates and runs `flux operator distro mirror` + `flux mirror sync`, then verifies the dhi.io signatures in Harbor |
+| [`dhi.pub`](dhi.pub) | Docker's public key for dhi.io signatures ([source](https://registry.scout.docker.com/keyring/dhi/latest.pub)) |
 
 ---
 
 ## Prerequisites
 
 1. **`flux` CLI** with the `flux-operator` / `mirror` plugin installed.
-2. **`envsubst`** (from `gettext`).
-3. **Environment variables** (provided automatically in GitLab CI when the Harbor integration is enabled, or exported manually on a jump host):
+2. **`envsubst`** (from `gettext`), **`curl`** and **`jq`**.
+3. **`cosign`** v2 (verifies the dhi.io signatures).
+4. **Environment variables** (provided automatically in GitLab CI when the Harbor integration is enabled, or exported manually on a jump host):
    * `HARBOR_HOST` (e.g. `harbor.example.local`)
    * `HARBOR_PROJECT` (e.g. `gitops`)
    * `HARBOR_USERNAME` / `HARBOR_PASSWORD` (robot or user with push access to `${HARBOR_PROJECT}`)
@@ -47,6 +49,14 @@ Run [`mirror.sh`](mirror.sh) with the desired scope (`bootstrap`, `platform`, or
 ```bash
 FLUX_VERSION=2.10.x FLUX_OPERATOR_VERSION=0.64.0 ./mirror.sh bootstrap
 ```
+
+### Signature Verification
+
+After each `flux mirror sync`, `mirror.sh` runs `cosign verify` against `dhi.pub` on every tag of every `dhi.io` source in the config (charts and images), in Harbor. If any tag fails, the script exits non-zero and names the tags that failed.
+
+Verification happens here and not in the clusters because `flux mirror` copies DHI signatures as OCI 1.1 referrers, while a Flux `OCIRepository`'s `spec.verify` only finds legacy `sha256-<digest>.sig` tags (camusicjunkie/Gitops#37). DHI chart signatures have no Rekor entry, so the script passes `--insecure-ignore-tlog` and trusts the key alone. If Docker rotates the key, replace `dhi.pub`.
+
+Non-dhi.io sources (headlamp, metrics-server, stigman, the Flux distribution) are not verified.
 
 ### Air-Gapped Transfer Workflow
 

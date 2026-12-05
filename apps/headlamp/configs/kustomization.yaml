@@ -1,4 +1,9 @@
+# The HelmRelease lives here, not in controllers/: it mounts internal-ca-trust,
+# whose ClusterIssuer cert-manager-configs creates, so it has to start after
+# every controllers Kustomization is Ready.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - certificate.yaml
+  - helmrelease.yaml
   - httproute.yaml

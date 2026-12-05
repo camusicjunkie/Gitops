@@ -4,4 +4,3 @@ resources:
   - secrets
   - clusterrolebinding.yaml
   - ocirepository.yaml
-  - helmrelease.yaml

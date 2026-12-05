@@ -24,6 +24,9 @@ spec:
   # ResourceSet applies). prune: disabled keeps the namespace and its data when
   # the folder is renamed or removed. Every app namespace joins the Istio ambient
   # mesh; require-ambient-dataplane checks the namespaces this ResourceSet owns.
+  # ztunnel then denies every inbound connection except from the same
+  # namespace; an app allows any other caller with its own AuthorizationPolicy
+  # (ADR 0003).
   # Flux applies each app as ServiceAccounts that are admin in its namespace
   # and nothing else, so an app folder cannot create cluster-scoped objects
   # (ADR 0002): app-<app> in flux-system for the app Kustomization, which stays
@@ -54,6 +57,24 @@ spec:
         annotations:
           fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
       type: kubernetes.io/dockerconfigjson
+    - apiVersion: security.istio.io/v1
+      kind: AuthorizationPolicy
+      metadata:
+        name: allow-nothing
+        namespace: << inputs.app >>
+      spec: {}
+    - apiVersion: security.istio.io/v1
+      kind: AuthorizationPolicy
+      metadata:
+        name: allow-same-namespace
+        namespace: << inputs.app >>
+      spec:
+        action: ALLOW
+        rules:
+          - from:
+              - source:
+                  namespaces:
+                    - << inputs.app >>
     - apiVersion: v1
       kind: ServiceAccount
       metadata:

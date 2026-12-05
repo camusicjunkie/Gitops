@@ -7,3 +7,4 @@ resources:
   - configcli
   - httproute.yaml
   - networkpolicy.yaml
+  - authorizationpolicy.yaml

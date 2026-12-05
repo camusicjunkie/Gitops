@@ -1,0 +1,22 @@
+# apps.yaml denies every inbound connection from outside this namespace; the
+# gateway serves the stigman hostname (ADR 0003).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: stigman
+  namespace: stigman
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: stigman-api
+      app.kubernetes.io/instance: stigman
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-system/sa/main-gateway-istio
+      to:
+        - operation:
+            ports:
+              - "54000"

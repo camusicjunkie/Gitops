@@ -1,0 +1,43 @@
+# ztunnel denies every inbound connection to headlamp except from headlamp
+# itself and the gateway (ADR 0003). The namespaces ResourceSet can't create
+# these: it runs before Istio's CRDs exist.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-nothing
+  namespace: headlamp
+spec: {}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: headlamp
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces:
+              - headlamp
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: headlamp
+      app.kubernetes.io/instance: headlamp
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-system/sa/main-gateway-istio
+      to:
+        - operation:
+            ports:
+              - "4466"

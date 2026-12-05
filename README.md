@@ -33,7 +33,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
 3. **Two Stages of Components, Then Apps**:
    - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`, `metrics-server`, `headlamp`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
-   - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. An app may create only namespaced objects in its own namespace; anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component (ADR 0002).
+   - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. Anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component, not an app: ADR 0002 has apps run as ServiceAccounts limited to their own namespace (planned in Gitops#22).
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
    - ResourceSet strategic merge patches inject CRD management (`Create` / `CreateReplace`) and drift detection (`enabled`) into all Helm releases.

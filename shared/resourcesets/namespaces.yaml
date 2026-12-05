@@ -27,6 +27,7 @@ spec:
       labels: {}
     - name: headlamp
       labels:
+        # Keeps Headlamp in the Istio ambient mesh, as it was as an app.
         istio.io/dataplane-mode: ambient
     - name: istio-system
       labels:
@@ -39,8 +40,7 @@ spec:
     - name: sso
       labels:
         # Enrolls Keycloak and its database in the Istio ambient mesh.
-        # require-ambient-dataplane checks app namespaces only, so a component
-        # namespace that serves users needs this label here (as headlamp has).
+        # require-ambient-dataplane checks app namespaces only.
         istio.io/dataplane-mode: ambient
   resourcesTemplate: |
     ---

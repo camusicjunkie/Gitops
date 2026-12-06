@@ -97,29 +97,38 @@ d:/Gitops/
 │       └── receiver.yaml
 │
 └── apps/                               # Shared catalog (Single Source of Truth, 0 duplicate manifests)
-    ├── metrics-server/
-    │   ├── controllers/                # metrics-server (ClusterRole, APIService)
-    │   └── configs/                    # empty
-    ├── cnpg/
-    │   ├── controllers/                # CloudNativePG operator
-    │   └── configs/                    # keycloak/ (Cluster + db secret)
-    ├── headlamp/
-    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
-    │   └── configs/                    # Headlamp UI, internal CA trust, httproute
-    ├── stigman/app/                    # Stigman API, httproute, mysql/ backing store
     ├── cert-manager/
     │   ├── controllers/                # cert-manager
-    │   └── configs/                    # ca/, certificate
-    ├── istio/
+    │   └── configs/                    # ca/ (internal CA issuer)
+    ├── cnpg/
+    │   ├── controllers/                # CloudNativePG operator
+    │   └── configs/                    # empty
+    ├── headlamp/
+    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
+    │   └── configs/                    # Headlamp UI, internal CA trust, httproute, authorizationpolicies/
+    ├── istio-system/
     │   ├── controllers/                # gatewayapi/, base/, istiod/, cni/, ztunnel/
-    │   └── configs/                    # gatewayoptions, gateway, peerauthentication
+    │   └── configs/                    # gatewayoptions, gateway, peerauthentication, clusterrole
     ├── kyverno/
     │   ├── controllers/                # kyverno controller
     │   └── configs/                    # policies/
-    └── keycloak/
-        ├── controllers/                # keycloak operator & crds/
-        └── configs/                    # secret, keycloak, configcli/, httproute
+    ├── metrics-server/
+    │   ├── controllers/                # metrics-server (ClusterRole, APIService)
+    │   └── configs/                    # empty
+    ├── sso/
+    │   ├── controllers/                # Keycloak operator & crds/
+    │   └── configs/                    # keycloak, database/, configcli/, httproute, networkpolicy, authorizationpolicies/
+    └── stigman/app/                    # Stigman API, httproute, authorizationpolicy, mysql/ backing store
 ```
+
+### File and Folder Naming
+
+- **Lowercase, words run together:** `helmrelease.yaml`, `gatewayoptions.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
+- **A file is named after the kind it holds:** `helmrelease.yaml`, `httproute.yaml`, `clusterrolebinding.yaml`. That holds for one object or several of one kind in one file. Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` and `repository.yaml`).
+- **Several objects of one kind that each need a file go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form when the parent folder makes it clear (`kyverno/configs/policies/`, `rsip/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `secrets/oidc.yaml`, `rsip/apps.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`).
+- **Objects of different kinds that make up one thing go in a folder named after that thing** (`database/`, `mysql/`, `ca/`, `configcli/`, `istiod/`), and the rules above apply inside it.
+- **A folder appears at the second file.** A lone object stays beside its siblings, named after its kind (`stigman/app/authorizationpolicy.yaml`).
+- **Every folder Kustomize reads has a `kustomization.yaml`**, listing its files and subfolders. A comment that applies to the whole folder goes there.
 
 ---
 
@@ -133,6 +142,7 @@ To onboard a new application `my-service`:
    ├── ocirepository.yaml
    ├── helmrelease.yaml
    ├── httproute.yaml
+   ├── authorizationpolicy.yaml
    └── kustomization.yaml
    ```
 2. **Use standard domain substitution** in `httproute.yaml` and `helmrelease.yaml`:
@@ -140,9 +150,10 @@ To onboard a new application `my-service`:
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
    `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`. Every image the app runs is named at its Harbor path, `${HARBOR_HOST}/${HARBOR_PROJECT}/<destination>` from `bootstrap/mirror/platform.yaml` (add the chart and its images there), with `harbor-pull` as an image pull secret (ADR 0001). The `require-harbor-images` Kyverno policy reports any image that is not, except in `kube-system`, `kube-public` and `kube-node-lease`, so do not deploy into those.
-3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`. The `namespaces` `ResourceSet` (`shared/resourcesets/namespaces.yaml`) creates it, so a new component also needs an entry there, with any Namespace labels it needs (as `istio-system` and `sso` have). Do not add a `Namespace` to a component folder either: the Flux Operator strips labels that kustomize-controller applied to a Namespace it owns. App and component folder names must differ, since each owns the namespace of its name.
+3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`. The `namespaces` `ResourceSet` (`shared/resourcesets/namespaces.yaml`) creates it, so a new component also needs an entry there, with any Namespace labels it needs (as `istio-system` and `sso` have). A component that joins the mesh with `istio.io/dataplane-mode: ambient` also needs `configs/authorizationpolicies/` with `allownothing.yaml`, `samenamespace.yaml` and an allow per workload other namespaces call, as `sso` and `headlamp` have: the `namespaces` `ResourceSet` runs before Istio's CRDs exist, so it can't create them. Do not add a `Namespace` to a component folder either: the Flux Operator strips labels that kustomize-controller applied to a Namespace it owns. App and component folder names must differ, since each owns the namespace of its name.
 4. **Stay inside the namespace**: Flux applies the folder, and the charts its HelmReleases install, as ServiceAccounts that are `admin` in `my-service` and nothing else (ADR 0002). The `apps` `ResourceSet` creates them and sets `serviceAccountName` on the app's Kustomization and on every `HelmRelease` and `Kustomization` the folder renders, so do not set it yourself. Anything cluster-scoped, such as a `ClusterRole`, a `ClusterRoleBinding`, or a chart that installs CRDs, is refused: make it a component instead. `admin` also covers HTTPRoutes, through `apps/istio-system/controllers/gatewayapi/clusterrole.yaml`; add any other namespaced kind an app needs there.
-5. **Commit and push to Git**: You do **not** need to touch `clusters/`.
+5. **Admit your callers**: the `apps` `ResourceSet` gives the namespace two AuthorizationPolicies, `allow-nothing` and `allow-same-namespace`, so ztunnel refuses every inbound connection from another namespace (ADR 0003). `authorizationpolicy.yaml` admits each caller the app needs: its `selector` picks the app's pods, and each rule names the caller's ServiceAccount (`cluster.local/ns/<ns>/sa/<sa>`) and the container port. An app with an HTTPRoute needs at least the gateway, `cluster.local/ns/istio-system/sa/main-gateway-istio`, on the port the route's Service targets (`apps/stigman/app/authorizationpolicy.yaml` is an example). A caller outside the mesh has no identity, so it can only be admitted by port. A refused connection shows up in the ztunnel logs as `connection closed due to policy rejection`. Calls the app makes to other namespaces are the callee's to allow.
+6. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---
 

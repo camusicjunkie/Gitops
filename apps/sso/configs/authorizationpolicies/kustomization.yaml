@@ -1,0 +1,11 @@
+# ztunnel denies every inbound connection to sso except from sso itself, and
+# each other file names the callers from other namespaces that the workload it
+# is named after accepts (ADR 0003). The namespaces ResourceSet can't create
+# the two defaults: it runs before Istio's CRDs exist.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - allownothing.yaml
+  - samenamespace.yaml
+  - keycloak.yaml
+  - keycloakdb.yaml

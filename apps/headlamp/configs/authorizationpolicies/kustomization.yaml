@@ -1,0 +1,9 @@
+# ztunnel denies every inbound connection to headlamp except from headlamp
+# itself and the gateway (ADR 0003). The namespaces ResourceSet can't create
+# the two defaults: it runs before Istio's CRDs exist.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - allownothing.yaml
+  - samenamespace.yaml
+  - headlamp.yaml

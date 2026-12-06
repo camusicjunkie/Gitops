@@ -148,9 +148,10 @@ flowchart TD
 ## Hands-On Lab Exercises
 
 ### Lab 1: Onboard a New Application (15 mins)
-1. Create `apps/podinfo/app/` with `ocirepository.yaml`, `helmrelease.yaml`, `httproute.yaml`, and `kustomization.yaml`. Its resources go in the `podinfo` namespace, which the `apps` `ResourceSet` creates with the Harbor Secrets.
+1. Create `apps/podinfo/app/` with `ocirepository.yaml`, `helmrelease.yaml`, `httproute.yaml`, `authorizationpolicy.yaml`, and `kustomization.yaml`. Its resources go in the `podinfo` namespace, which the `apps` `ResourceSet` creates with the Harbor Secrets and the `allow-nothing` and `allow-same-namespace` AuthorizationPolicies.
 2. Set the `HTTPRoute` hostname to `podinfo.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`.
-3. Run `kubectl kustomize clusters/staging` locally to verify valid YAML without touching `clusters/`.
+3. In `authorizationpolicy.yaml`, admit the gateway (`cluster.local/ns/istio-system/sa/main-gateway-istio`) to podinfo's container port, copying `apps/stigman/app/authorizationpolicy.yaml`. Without it the route returns an error, because ztunnel refuses the gateway (ADR 0003).
+4. Run `kubectl kustomize clusters/staging` locally to verify valid YAML without touching `clusters/`.
 
 ### Lab 2: Test `StrictPostBuildSubstitutions` Guardrails (10 mins)
 1. Temporarily add `${TEST_MISSING_VAR}` to a test ConfigMap and observe how `StrictPostBuildSubstitutions=true` catches it.

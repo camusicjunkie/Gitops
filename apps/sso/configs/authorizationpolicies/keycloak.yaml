@@ -1,0 +1,23 @@
+# The gateway serves the Keycloak hostname, and stigman's API fetches OIDC
+# discovery and JWKS from keycloak-service directly.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keycloak
+  namespace: sso
+spec:
+  selector:
+    matchLabels:
+      app: keycloak
+      app.kubernetes.io/instance: keycloak
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-system/sa/main-gateway-istio
+              - cluster.local/ns/stigman/sa/default
+      to:
+        - operation:
+            ports:
+              - "8080"

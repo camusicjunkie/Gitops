@@ -20,7 +20,7 @@ This architecture combines the failure isolation and per-app granularity of [one
 
 ### Cluster Naming Convention
 
-Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta-staging-green` or `netb-production-blue`), matching the CAPI `Cluster` object name in the vSphere Namespace. OpenTofu splits the name to select `clusters/<env>/flux-system/instance.yaml` and populate `CLUSTER_ENV` and `CLUSTER_COLOR`.
+Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta-staging-green` or `netb-production-blue`), matching the CAPI `Cluster` object name in the vSphere Namespace. OpenTofu splits the name to select `clusters/<env>/flux-system/fluxinstance.yaml` and populate `CLUSTER_ENV` and `CLUSTER_COLOR`.
 
 ---
 
@@ -48,7 +48,7 @@ Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 
 1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, and `GIT_REPO_URL`.
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
-3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN` and `GATEWAY_CLUSTERIP`.
+3. **Git provides `cluster-settings`** (`clusters/<env>/configmap.yaml`) with `APPS_SUBDOMAIN` and `GATEWAY_CLUSTERIP`.
 4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
 5. **Strict Substitution (`StrictPostBuildSubstitutions=true`)** fails reconciliation if any variable is missing. Manifests containing literal `${...}` syntax (such as Keycloak realm JSON or MySQL shell scripts) carry the `kustomize.toolkit.fluxcd.io/substitute: disabled` annotation.
 
@@ -82,19 +82,15 @@ d:/Gitops/
 │   │   ├── resourcesets/               # Management-only ResourceSets, applied by flux-system (not shared/resourcesets)
 │   │   │   ├── istio.yaml              # Self-contained Istio gateway-only ResourceSet (istio-base + istiod, no mesh)
 │   │   │   └── devcontainer.yaml       # Self-contained ResourceSet syncing + automating the devcontainer repository
-│   │   └── notifications.yaml          # Pointer -> shared/notifications
+│   │   └── ks.yaml                     # Flux Kustomization -> shared/notifications
 │   ├── production/                     # Production entrypoint (APPS_SUBDOMAIN: apps)
-│   │   ├── settings.yaml               # Environment ConfigMap (APPS_SUBDOMAIN, GATEWAY_CLUSTERIP)
+│   │   ├── configmap.yaml              # Environment ConfigMap cluster-settings (APPS_SUBDOMAIN, GATEWAY_CLUSTERIP)
 │   │   ├── flux-system/                # FluxInstance 'flux' with strict postBuild & feature gates
-│   │   ├── resourcesets.yaml           # Pointer -> shared/resourcesets
-│   │   ├── notifications.yaml          # Pointer -> shared/notifications
-│   │   └── receiver.yaml               # Pointer -> shared/receiver
+│   │   └── kustomizations/             # Flux Kustomizations -> shared/resourcesets, shared/notifications, shared/receiver
 │   └── staging/                        # Staging entrypoint (APPS_SUBDOMAIN: staging.apps)
-│       ├── settings.yaml
+│       ├── configmap.yaml
 │       ├── flux-system/
-│       ├── resourcesets.yaml
-│       ├── notifications.yaml
-│       └── receiver.yaml
+│       └── kustomizations/
 │
 └── apps/                               # Shared catalog (Single Source of Truth, 0 duplicate manifests)
     ├── cert-manager/
@@ -108,7 +104,7 @@ d:/Gitops/
     │   └── configs/                    # Headlamp UI, internal CA trust, httproute, authorizationpolicies/
     ├── istio-system/
     │   ├── controllers/                # gatewayapi/, base/, istiod/, cni/, ztunnel/
-    │   └── configs/                    # gatewayoptions, gateway, peerauthentication, clusterrole
+    │   └── configs/                    # configmap (gateway options), gateway, peerauthentication, clusterrole
     ├── kyverno/
     │   ├── controllers/                # kyverno controller
     │   └── configs/                    # policies/
@@ -123,11 +119,13 @@ d:/Gitops/
 
 ### File and Folder Naming
 
+These rules cover Kubernetes manifests. Other YAML, such as tool configs (`bootstrap/mirror/`) and data files (`configcli/realm/`), is named after its subject.
+
 1. **One manifest per file.** Vendored files are the only exception: they keep upstream's contents, name and extension (`apps/sso/controllers/operator/operator.yml`, `crds/`), so a refresh script can overwrite them.
 2. **Lowercase, words run together:** `helmrelease.yaml`, `samenamespace.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
 3. **A file is named after its kind** (`helmrelease.yaml`, `statefulset.yaml`, `clusterrolebinding.yaml`), and so is a Kustomize patch, which `patches:` in `kustomization.yaml` marks as one (`operator/deployment.yaml`). Two ways to shorten it:
    - Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` for an ImagePolicy).
-   - Use the kind's kubectl short name if it is on this list: `pvc` (PersistentVolumeClaim). Adding a short name to the list is a decision for this README, not for one file.
+   - Use the kind's kubectl short name if it is on this list: `pvc` (PersistentVolumeClaim), and `ks` (Flux Kustomization), whose full name would collide with Kustomize's own `kustomization.yaml` (`clusters/management/ks.yaml`). Adding a short name to the list is a decision for this README, not for one file.
 4. **Several objects of one kind go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form only where the parent folder leaves no doubt (`kyverno/configs/policies/`, `imageautomation/updates/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `updates/management.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`).
 5. **Objects of different kinds that make up one thing go in a folder named after that thing** (`mysql/`, `mysql/backup/`, `database/`, `operator/`, `istiocni/chart/`), and the rules above apply inside it.
 
@@ -204,14 +202,14 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
 * **Pairs** must hold the same value. Rotate both sides together:
-  * `apps/headlamp/controllers/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
+  * `apps/headlamp/controllers/secret.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
   * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/fluxweb.yaml`
-  * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secret.yaml` (Keycloak admin password)
+  * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secrets/admin.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
 * **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
 
-The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/token.yaml`](file:///d:/Gitops/bootstrap/supervisor/token.yaml), are exempt because they hold no data.
+The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](file:///d:/Gitops/bootstrap/supervisor/secret.yaml), are exempt because they hold no data.
 
 During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system/sops-age`, and both `flux-system` and `ResourceSet` Kustomizations decrypt secrets automatically via `spec.decryption.provider: sops`. A Flux Kustomization without `decryption` applies the ciphertext as-is and still reports Ready, so every Kustomization that applies a Secret from this repo must set it.
 

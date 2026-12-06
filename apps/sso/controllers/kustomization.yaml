@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Operator (SA/RBAC/Deployment from cluster-wide/kubernetes.yml) runs in the
+# Operator (SA/RBAC/Deployment from operator/operator.yml) runs in the
 # sso namespace while watching all namespaces (JOSDK_ALL_NAMESPACES).
 namespace: sso
 
@@ -11,17 +11,7 @@ resources:
   - crds/keycloakrealmimports.k8s.keycloak.org.yml
   - crds/keycloakoidcclients.k8s.keycloak.org.yml
   - crds/keycloaksamlclients.k8s.keycloak.org.yml
-  - operator.yml
-
-# operator.yml stays as vendored; these point it at the
-# bootstrap/mirror/platform.yaml destinations (ADR 0001).
-images:
-  - name: quay.io/keycloak/keycloak-operator
-    newName: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator
-
-patches:
-  # A file, not an inline patch, so image automation can see its markers.
-  - path: operator-images.yaml
+  - operator
 
 transformers:
   - |-

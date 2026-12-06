@@ -13,17 +13,3 @@ rules:
     verbs: ["get", "list"]
     # Optionally restrict to known cluster kubeconfig secrets:
     # resourceNames: ["<network>-staging-blue-kubeconfig", "<network>-staging-green-kubeconfig"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: platform-ci-cluster-manager
-  namespace: <vsphere-namespace>
-subjects:
-  - kind: ServiceAccount
-    name: platform-ci
-    namespace: <vsphere-namespace>
-roleRef:
-  kind: Role
-  name: platform-ci-cluster-manager
-  apiGroup: rbac.authorization.k8s.io

@@ -104,7 +104,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Dynamic App Discovery** | `ArtifactGenerator` + `ResourceSetInputProvider` + `ResourceSet` | Eliminates manual `ks.yaml` registration files per app. Adding `apps/my-app/app/` automatically creates its `Kustomization` without editing `clusters/`. |
 | **Unit of Reconciliation** | One `Kustomization` per app and per infra stage | **Failure isolation**: a broken Helm chart or bad config in `stigman` only fails `stigman`, never blocking `headlamp` or `cert-manager`. |
-| **No Kustomize Overlays** | Single `apps/` catalog parameterized by `clusters/<env>/configmap.yaml` | Avoids duplicating `apps/base`, `apps/staging`, `apps/production` trees. Staging and production run identical structure with different `APPS_SUBDOMAIN` values. |
+| **No Kustomize Overlays** | Single `apps/` catalog parameterized by `clusters/<env>/settings.yaml` | Avoids duplicating `apps/base`, `apps/staging`, `apps/production` trees. Staging and production run identical structure with different `APPS_SUBDOMAIN` values. |
 | **Shared Helm Defaults** | Feature gates on `FluxInstance` + strategic merge patches in `ResourceSet` | `DefaultToRetryOnFailure=true` and `CancelHealthCheckOnNewRevision=true` remove copy-pasted retry/remediation blocks from every `HelmRelease`. |
 | **Chart Source Format** | 100% `OCIRepository` with `layerSelector` | Standardizes all charts onto OCI artifacts so `flux mirror` / Harbor replication works identically for every component. |
 | **File Hygiene** | 1 resource per file, dash-free filenames | Makes Git diffs surgical, prevents merge conflicts, and keeps `kustomization.yaml` listings predictable. |
@@ -125,7 +125,7 @@ flowchart TD
 ### Module 3: Variables, Strict Substitution & Blue/Green Operations
 
 1. **Why Two-Part Domains (`${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`)?**
-   * `APPS_SUBDOMAIN` (`apps` or `staging.apps`) is an **environment** property committed in `clusters/<env>/configmap.yaml`.
+   * `APPS_SUBDOMAIN` (`apps` or `staging.apps`) is an **environment** property committed in `clusters/<env>/settings.yaml`.
    * `NETWORK_DOMAIN` is a **network** property injected at bootstrap into `flux-runtime-info`.
    * Flux `postBuild` substitution is single-pass (variables cannot reference other variables inside a ConfigMap), so manifests compose `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}` directly.
 

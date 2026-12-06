@@ -1,4 +1,4 @@
-# Mesh-wide mTLS policy. Start with MTLS_MODE=PERMISSIVE in clusters/<env>/configmap.yaml
+# Mesh-wide mTLS policy. Start with MTLS_MODE=PERMISSIVE in clusters/<env>/settings.yaml
 # while enrolling namespaces, then promote to STRICT per environment.
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication

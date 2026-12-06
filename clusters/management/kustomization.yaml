@@ -5,4 +5,4 @@ resources:
   - gatewayapi
   - imageautomation
   - resourcesets
-  - ks.yaml
+  - notifications.yaml

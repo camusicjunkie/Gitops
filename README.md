@@ -123,12 +123,15 @@ d:/Gitops/
 
 ### File and Folder Naming
 
-- **Lowercase, words run together:** `helmrelease.yaml`, `gatewayoptions.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
-- **A file is named after the kind it holds:** `helmrelease.yaml`, `httproute.yaml`, `clusterrolebinding.yaml`. That holds for one object or several of one kind in one file. Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` and `repository.yaml`).
-- **Several objects of one kind that each need a file go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form when the parent folder makes it clear (`kyverno/configs/policies/`, `rsip/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `secrets/oidc.yaml`, `rsip/apps.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`).
-- **Objects of different kinds that make up one thing go in a folder named after that thing** (`database/`, `mysql/`, `ca/`, `configcli/`, `istiod/`), and the rules above apply inside it.
-- **A folder appears at the second file.** A lone object stays beside its siblings, named after its kind (`stigman/app/authorizationpolicy.yaml`).
-- **Every folder Kustomize reads has a `kustomization.yaml`**, listing its files and subfolders. A comment that applies to the whole folder goes there.
+1. **One manifest per file.** Vendored files are the only exception: they keep upstream's contents, name and extension (`apps/sso/controllers/operator/operator.yml`, `crds/`), so a refresh script can overwrite them.
+2. **Lowercase, words run together:** `helmrelease.yaml`, `samenamespace.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
+3. **A file is named after its kind** (`helmrelease.yaml`, `statefulset.yaml`, `clusterrolebinding.yaml`), and so is a Kustomize patch, which `patches:` in `kustomization.yaml` marks as one (`operator/deployment.yaml`). Two ways to shorten it:
+   - Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` for an ImagePolicy).
+   - Use the kind's kubectl short name if it is on this list: `pvc` (PersistentVolumeClaim). Adding a short name to the list is a decision for this README, not for one file.
+4. **Several objects of one kind go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form only where the parent folder leaves no doubt (`kyverno/configs/policies/`, `imageautomation/updates/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `updates/management.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`).
+5. **Objects of different kinds that make up one thing go in a folder named after that thing** (`mysql/`, `mysql/backup/`, `database/`, `operator/`, `istiocni/chart/`), and the rules above apply inside it.
+
+A folder appears at the second file: a lone object stays beside its siblings (`stigman/app/authorizationpolicy.yaml`). Every folder Kustomize reads has a `kustomization.yaml` listing its files and subfolders, and a comment that applies to the whole folder goes there.
 
 ---
 
@@ -202,7 +205,7 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
 * **Pairs** must hold the same value. Rotate both sides together:
   * `apps/headlamp/controllers/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
-  * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/flux-web.yaml`
+  * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/fluxweb.yaml`
   * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secret.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.

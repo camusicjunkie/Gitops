@@ -132,7 +132,7 @@ flowchart TD
 2. **Why `StrictPostBuildSubstitutions=true`?**
    * Without it, an undefined variable silently becomes an empty string (e.g., `harbor..corp.local`).
    * With strict mode enabled on `kustomize-controller`, any missing variable immediately fails reconciliation.
-   * **Important Guard**: Resources with legitimate `${...}` syntax that should *not* be touched by Flux—such as Keycloak realm JSON (`apps/keycloak/app/realmmidworld.yaml`) and MySQL scripts/probes (`apps/stigman/app/mysql/backup.yaml`, `mysql.yaml`)—must include:
+   * **Important Guard**: Resources with legitimate `${...}` syntax that should *not* be touched by Flux—such as the internal CA Secret (`apps/cert-manager/configs/ca/secret.yaml`)—must include the annotation below. Shell scripts can avoid it by writing `$VAR` instead of `${VAR}`, as the MySQL StatefulSet and backup CronJob (`apps/stigman/app/mysql/`) do:
      ```yaml
      metadata:
        annotations:

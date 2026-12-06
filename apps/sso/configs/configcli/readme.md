@@ -80,7 +80,7 @@ Confidential clients have secrets. config-cli can set a client's `secret` from t
 or leave Keycloak's generated one. Keep these consistent with the sealed secrets the apps
 use:
 - **flux-web**: config-cli sets `secret` from `$(FLUX_WEB_CLIENT_SECRET)`, sourced from the
-  SOPS secret `secrets/flux-web.yaml` (`flux-web-client-secret`, sso ns). The Flux UI reads the
+  SOPS secret `secrets/fluxweb.yaml` (`flux-web-client-secret`, sso ns). The Flux UI reads the
   same value from `shared/resourcesets/secret.yaml` (`flux-web-client`, flux-system ns).
   Rotate both together.
 - **gitlab**: must match the GitLab-side `gitlab-oidc` provider secret

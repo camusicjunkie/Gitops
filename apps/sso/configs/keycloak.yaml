@@ -6,7 +6,7 @@ metadata:
 spec:
   instances: 1
   # No spec.image: the operator runs its default image, which
-  # apps/sso/controllers/operator-images.yaml points at the Harbor
+  # apps/sso/controllers/operator/deployment.yaml points at the Harbor
   # mirror (ADR 0001), and runs the kc.sh build step for it (db=postgres etc.).
   imagePullSecrets:
     - name: harbor-pull

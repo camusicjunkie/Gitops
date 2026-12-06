@@ -3,7 +3,7 @@
 # Usage: ./update.sh <tag>   e.g. ./update.sh 26.8.2
 # Review the resulting git diff before committing — that is the point of
 # vendoring (you see exactly what upstream changed before it reaches the
-# cluster). Local files (namespace.yaml, kustomization.yaml) are NOT touched.
+# cluster). Local files (kustomization.yaml files, operator/deployment.yaml) are NOT touched.
 
 # Strict mode: exit on error (-e), error on unset variables (-u), fail on pipeline errors (pipefail).
 set -euo pipefail
@@ -23,6 +23,6 @@ curl -fsSL "${BASE}/keycloaks.k8s.keycloak.org-v1.yml"            -o "${DIR}/crd
 curl -fsSL "${BASE}/keycloakrealmimports.k8s.keycloak.org-v1.yml" -o "${DIR}/crds/keycloakrealmimports.k8s.keycloak.org.yml"
 curl -fsSL "${BASE}/keycloakoidcclients.k8s.keycloak.org-v1.yml"  -o "${DIR}/crds/keycloakoidcclients.k8s.keycloak.org.yml"
 curl -fsSL "${BASE}/keycloaksamlclients.k8s.keycloak.org-v1.yml"  -o "${DIR}/crds/keycloaksamlclients.k8s.keycloak.org.yml"
-curl -fsSL "${BASE}/kubernetes.yml"                               -o "${DIR}/operator.yml"
+curl -fsSL "${BASE}/kubernetes.yml"                               -o "${DIR}/operator/operator.yml"
 
 echo "Vendored Keycloak operator manifests at ${TAG}. Review 'git diff' before committing."

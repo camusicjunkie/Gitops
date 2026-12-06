@@ -1,7 +1,7 @@
 # Requires every Pod image to come from Harbor (ADR 0001). Charts and raw
 # manifests name their Harbor images themselves; this policy only reports, or
 # with Deny blocks, an image they missed. It never rewrites one.
-# Start with KYVERNO_VALIDATION_ACTION=Audit in clusters/<env>/configmap.yaml, then switch to Deny.
+# Start with KYVERNO_VALIDATION_ACTION=Audit in clusters/<env>/settings.yaml, then switch to Deny.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

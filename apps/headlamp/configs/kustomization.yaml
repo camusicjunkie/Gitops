@@ -7,4 +7,4 @@ resources:
   - certificate.yaml
   - helmrelease.yaml
   - httproute.yaml
-  - authorizationpolicy.yaml
+  - authorizationpolicies

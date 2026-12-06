@@ -16,8 +16,9 @@ This directory provisions a **long-lived Kubernetes `ServiceAccount`** inside a 
 | File | Resource | Purpose |
 | :--- | :--- | :--- |
 | [`serviceaccount.yaml`](serviceaccount.yaml) | `ServiceAccount` (`platform-ci`) | Dedicated identity for GitLab CI in the target vSphere Namespace |
-| [`rbac.yaml`](rbac.yaml) | `Role` + `RoleBinding` (`platform-ci-cluster-manager`) | Grants access to `clusters.cluster.x-k8s.io` and `secrets` in that namespace only |
-| [`token.yaml`](token.yaml) | `Secret` (`platform-ci-token`) | Long-lived `kubernetes.io/service-account-token` bound to `platform-ci` |
+| [`role.yaml`](role.yaml) | `Role` (`platform-ci-cluster-manager`) | Grants access to `clusters.cluster.x-k8s.io` and `secrets` in that namespace only |
+| [`rolebinding.yaml`](rolebinding.yaml) | `RoleBinding` (`platform-ci-cluster-manager`) | Binds the `Role` to `platform-ci` |
+| [`secret.yaml`](secret.yaml) | `Secret` (`platform-ci-token`) | Long-lived `kubernetes.io/service-account-token` bound to `platform-ci` |
 | [`buildkubeconfig.sh`](buildkubeconfig.sh) | Helper script | Extracts the token and CA cert from `platform-ci-token` and prints a standalone kubeconfig |
 
 ---
@@ -33,13 +34,13 @@ Replace `<vsphere-namespace>` with your actual vSphere Supervisor Namespace (the
 ```bash
 export VSPHERE_NS="<your-vsphere-namespace>"
 
-for f in serviceaccount.yaml rbac.yaml token.yaml; do
+for f in serviceaccount.yaml role.yaml rolebinding.yaml secret.yaml; do
   sed "s/<vsphere-namespace>/${VSPHERE_NS}/g" "$f" | kubectl apply -f -
 done
 ```
 
 > [!TIP]
-> **Least-Privilege Option**: If another management cluster or team creates CAPI `Cluster` objects and this repo's pipeline only *reads* readiness and kubeconfigs, tighten `rbac.yaml` `clusters` verbs to `["get", "list", "watch"]`.
+> **Least-Privilege Option**: If another management cluster or team creates CAPI `Cluster` objects and this repo's pipeline only *reads* readiness and kubeconfigs, tighten `role.yaml` `clusters` verbs to `["get", "list", "watch"]`.
 
 ### 2. Generate the Kubeconfig
 
@@ -84,6 +85,6 @@ To rotate the `platform-ci` credential without interrupting cluster workloads:
 1. Delete and recreate `platform-ci-token` in `${VSPHERE_NS}`:
    ```bash
    kubectl -n "${VSPHERE_NS}" delete secret platform-ci-token
-   sed "s/<vsphere-namespace>/${VSPHERE_NS}/g" token.yaml | kubectl apply -f -
+   sed "s/<vsphere-namespace>/${VSPHERE_NS}/g" secret.yaml | kubectl apply -f -
    ```
 2. Re-run `./buildkubeconfig.sh` and update `SUPERVISOR_KUBECONFIG` in GitLab CI/CD.

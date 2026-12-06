@@ -20,7 +20,7 @@ This architecture combines the failure isolation and per-app granularity of [one
 
 ### Cluster Naming Convention
 
-Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta-staging-green` or `netb-production-blue`), matching the CAPI `Cluster` object name in the vSphere Namespace. OpenTofu splits the name to select `clusters/<env>/flux-system/instance.yaml` and populate `CLUSTER_ENV` and `CLUSTER_COLOR`.
+Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta-staging-green` or `netb-production-blue`), matching the CAPI `Cluster` object name in the vSphere Namespace. OpenTofu splits the name to select `clusters/<env>/flux-system/fluxinstance.yaml` and populate `CLUSTER_ENV` and `CLUSTER_COLOR`.
 
 ---
 
@@ -82,13 +82,13 @@ d:/Gitops/
 │   │   ├── resourcesets/               # Management-only ResourceSets, applied by flux-system (not shared/resourcesets)
 │   │   │   ├── istio.yaml              # Self-contained Istio gateway-only ResourceSet (istio-base + istiod, no mesh)
 │   │   │   └── devcontainer.yaml       # Self-contained ResourceSet syncing + automating the devcontainer repository
-│   │   └── notifications.yaml          # Pointer -> shared/notifications
+│   │   └── notifications.yaml          # Flux Kustomization -> shared/notifications
 │   ├── production/                     # Production entrypoint (APPS_SUBDOMAIN: apps)
-│   │   ├── settings.yaml               # Environment ConfigMap (APPS_SUBDOMAIN, GATEWAY_CLUSTERIP)
+│   │   ├── settings.yaml               # Environment ConfigMap cluster-settings (APPS_SUBDOMAIN, GATEWAY_CLUSTERIP)
 │   │   ├── flux-system/                # FluxInstance 'flux' with strict postBuild & feature gates
-│   │   ├── resourcesets.yaml           # Pointer -> shared/resourcesets
-│   │   ├── notifications.yaml          # Pointer -> shared/notifications
-│   │   └── receiver.yaml               # Pointer -> shared/receiver
+│   │   ├── resourcesets.yaml           # Flux Kustomization -> shared/resourcesets
+│   │   ├── notifications.yaml          # Flux Kustomization -> shared/notifications
+│   │   └── receiver.yaml               # Flux Kustomization -> shared/receiver
 │   └── staging/                        # Staging entrypoint (APPS_SUBDOMAIN: staging.apps)
 │       ├── settings.yaml
 │       ├── flux-system/
@@ -97,29 +97,43 @@ d:/Gitops/
 │       └── receiver.yaml
 │
 └── apps/                               # Shared catalog (Single Source of Truth, 0 duplicate manifests)
-    ├── metrics-server/
-    │   ├── controllers/                # metrics-server (ClusterRole, APIService)
-    │   └── configs/                    # empty
-    ├── cnpg/
-    │   ├── controllers/                # CloudNativePG operator
-    │   └── configs/                    # keycloak/ (Cluster + db secret)
-    ├── headlamp/
-    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
-    │   └── configs/                    # Headlamp UI, internal CA trust, httproute
-    ├── stigman/app/                    # Stigman API, httproute, mysql/ backing store
     ├── cert-manager/
     │   ├── controllers/                # cert-manager
-    │   └── configs/                    # ca/, certificate
-    ├── istio/
+    │   └── configs/                    # ca/ (internal CA issuer)
+    ├── cnpg/
+    │   ├── controllers/                # CloudNativePG operator
+    │   └── configs/                    # empty
+    ├── headlamp/
+    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
+    │   └── configs/                    # Headlamp UI, internal CA trust, httproute, authorizationpolicies/
+    ├── istio-system/
     │   ├── controllers/                # gatewayapi/, base/, istiod/, cni/, ztunnel/
-    │   └── configs/                    # gatewayoptions, gateway, peerauthentication
+    │   └── configs/                    # gatewayoptions, gateway, peerauthentication, clusterrole
     ├── kyverno/
     │   ├── controllers/                # kyverno controller
     │   └── configs/                    # policies/
-    └── keycloak/
-        ├── controllers/                # keycloak operator & crds/
-        └── configs/                    # secret, keycloak, configcli/, httproute
+    ├── metrics-server/
+    │   ├── controllers/                # metrics-server (ClusterRole, APIService)
+    │   └── configs/                    # empty
+    ├── sso/
+    │   ├── controllers/                # Keycloak operator & crds/
+    │   └── configs/                    # keycloak, database/, configcli/, httproute, networkpolicy, authorizationpolicies/
+    └── stigman/app/                    # Stigman API, httproute, authorizationpolicy, mysql/ backing store
 ```
+
+### File and Folder Naming
+
+These rules cover Kubernetes manifests. Other YAML, such as tool configs (`bootstrap/mirror/`) and data files (`configcli/realm/`), is named after its subject.
+
+1. **One manifest per file.** Vendored files are the only exception: they keep upstream's contents, name and extension (`apps/sso/controllers/operator/operator.yml`, `crds/`), so a refresh script can overwrite them.
+2. **Lowercase, words run together:** `helmrelease.yaml`, `samenamespace.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
+3. **A file is named after its kind** (`helmrelease.yaml`, `statefulset.yaml`, `clusterrolebinding.yaml`), and so is a Kustomize patch, which `patches:` in `kustomization.yaml` marks as one (`operator/deployment.yaml`). Two kinds say nothing about what they hold, so they are named after their subject instead: a Flux Kustomization after what it deploys (`clusters/staging/notifications.yaml`), and a ConfigMap after what it configures (`clusters/staging/settings.yaml`, `istio-system/configs/gatewayoptions.yaml`). A Secret stays `secret.yaml`, or `secrets/<subject>.yaml`, because those are the only names `.sops.yaml` encrypts. Two ways to shorten a kind:
+   - Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` for an ImagePolicy).
+   - Use the kind's kubectl short name if it is on this list: `pvc` (PersistentVolumeClaim). Adding a short name to the list is a decision for this README, not for one file.
+4. **Several objects of one kind go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form only where the parent folder leaves no doubt (`kyverno/configs/policies/`, `imageautomation/updates/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `updates/management.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`). The Flux Kustomizations in `clusters/<env>/` are the exception: they sit at the root of the cluster folder, as in Flux's own repository layout, because that folder is the cluster's entry point.
+5. **Objects of different kinds that make up one thing go in a folder named after that thing** (`mysql/`, `mysql/backup/`, `database/`, `operator/`, `istiocni/chart/`), and the rules above apply inside it.
+
+A folder appears at the second file: a lone object stays beside its siblings (`stigman/app/authorizationpolicy.yaml`). Every folder Kustomize reads has a `kustomization.yaml` listing its files and subfolders, and a comment that applies to the whole folder goes there.
 
 ---
 
@@ -133,6 +147,7 @@ To onboard a new application `my-service`:
    ├── ocirepository.yaml
    ├── helmrelease.yaml
    ├── httproute.yaml
+   ├── authorizationpolicy.yaml
    └── kustomization.yaml
    ```
 2. **Use standard domain substitution** in `httproute.yaml` and `helmrelease.yaml`:
@@ -140,9 +155,10 @@ To onboard a new application `my-service`:
    my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}
    ```
    `ocirepository.yaml` sets `certSecretRef: harbor-ca` and `secretRef: harbor-pull`. Every image the app runs is named at its Harbor path, `${HARBOR_HOST}/${HARBOR_PROJECT}/<destination>` from `bootstrap/mirror/platform.yaml` (add the chart and its images there), with `harbor-pull` as an image pull secret (ADR 0001). The `require-harbor-images` Kyverno policy reports any image that is not, except in `kube-system`, `kube-public` and `kube-node-lease`, so do not deploy into those.
-3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`. The `namespaces` `ResourceSet` (`shared/resourcesets/namespaces.yaml`) creates it, so a new component also needs an entry there, with any Namespace labels it needs (as `istio-system` and `sso` have). Do not add a `Namespace` to a component folder either: the Flux Operator strips labels that kustomize-controller applied to a Namespace it owns. App and component folder names must differ, since each owns the namespace of its name.
+3. **Deploy into the namespace named after the folder** (`my-service`). The `apps` `ResourceSet` (`shared/resourcesets/apps.yaml`) creates it and copies `harbor-ca` and `harbor-pull` into it from `flux-system` (`fluxcd.controlplane.io/copyFrom` only works on objects a `ResourceSet` applies). It labels the namespace `istio.io/dataplane-mode: ambient`, so the app joins the Istio ambient mesh; the `require-ambient-dataplane` Kyverno policy checks every namespace the `apps` `ResourceSet` owns for that label. Do not add a `Namespace` to the folder. Components work the same way: `apps/<component>/controllers` and `apps/<component>/configs` (both required, `configs` may be an empty `kustomization.yaml`) deploy into the namespace `<component>`. The `namespaces` `ResourceSet` (`shared/resourcesets/namespaces.yaml`) creates it, so a new component also needs an entry there, with any Namespace labels it needs (as `istio-system` and `sso` have). A component that joins the mesh with `istio.io/dataplane-mode: ambient` also needs `configs/authorizationpolicies/` with `allownothing.yaml`, `samenamespace.yaml` and an allow per workload other namespaces call, as `sso` and `headlamp` have: the `namespaces` `ResourceSet` runs before Istio's CRDs exist, so it can't create them. Do not add a `Namespace` to a component folder either: the Flux Operator strips labels that kustomize-controller applied to a Namespace it owns. App and component folder names must differ, since each owns the namespace of its name.
 4. **Stay inside the namespace**: Flux applies the folder, and the charts its HelmReleases install, as ServiceAccounts that are `admin` in `my-service` and nothing else (ADR 0002). The `apps` `ResourceSet` creates them and sets `serviceAccountName` on the app's Kustomization and on every `HelmRelease` and `Kustomization` the folder renders, so do not set it yourself. Anything cluster-scoped, such as a `ClusterRole`, a `ClusterRoleBinding`, or a chart that installs CRDs, is refused: make it a component instead. `admin` also covers HTTPRoutes, through `apps/istio-system/controllers/gatewayapi/clusterrole.yaml`; add any other namespaced kind an app needs there.
-5. **Commit and push to Git**: You do **not** need to touch `clusters/`.
+5. **Admit your callers**: the `apps` `ResourceSet` gives the namespace two AuthorizationPolicies, `allow-nothing` and `allow-same-namespace`, so ztunnel refuses every inbound connection from another namespace (ADR 0003). `authorizationpolicy.yaml` admits each caller the app needs: its `selector` picks the app's pods, and each rule names the caller's ServiceAccount (`cluster.local/ns/<ns>/sa/<sa>`) and the container port. An app with an HTTPRoute needs at least the gateway, `cluster.local/ns/istio-system/sa/main-gateway-istio`, on the port the route's Service targets (`apps/stigman/app/authorizationpolicy.yaml` is an example). A caller outside the mesh has no identity, so it can only be admitted by port. A refused connection shows up in the ztunnel logs as `connection closed due to policy rejection`. Calls the app makes to other namespaces are the callee's to allow.
+6. **Commit and push to Git**: You do **not** need to touch `clusters/`.
 
 ---
 
@@ -190,14 +206,14 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
 * **Pairs** must hold the same value. Rotate both sides together:
-  * `apps/headlamp/controllers/secrets/oidc.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
-  * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/flux-web.yaml`
-  * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secret.yaml` (Keycloak admin password)
+  * `apps/headlamp/controllers/secret.yaml` and `apps/sso/configs/configcli/secrets/headlamp.yaml`
+  * `shared/resourcesets/secret.yaml` and `apps/sso/configs/configcli/secrets/fluxweb.yaml`
+  * `apps/sso/configs/secret.yaml` and `apps/sso/configs/configcli/secrets/admin.yaml` (Keycloak admin password)
 * **Internal CA**: `apps/cert-manager/configs/ca/secret.yaml` holds a self-signed P-256 CA (`CN=Gitops Internal CA`, 10 years). Get its certificate for `INTERNAL_CA_BUNDLE` with `sops --decrypt --extract '["stringData"]["tls.crt"]' apps/cert-manager/configs/ca/secret.yaml`.
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
 * **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
 
-The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/token.yaml`](file:///d:/Gitops/bootstrap/supervisor/token.yaml), are exempt because they hold no data.
+The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](file:///d:/Gitops/bootstrap/supervisor/secret.yaml), are exempt because they hold no data.
 
 During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system/sops-age`, and both `flux-system` and `ResourceSet` Kustomizations decrypt secrets automatically via `spec.decryption.provider: sops`. A Flux Kustomization without `decryption` applies the ciphertext as-is and still reports Ready, so every Kustomization that applies a Secret from this repo must set it.
 

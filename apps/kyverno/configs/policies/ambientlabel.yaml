@@ -1,5 +1,5 @@
 # Ensures application namespaces are enrolled in Istio ambient mode.
-# Start with KYVERNO_VALIDATION_ACTION=Audit in settings.yaml, then switch to Deny.
+# Start with KYVERNO_VALIDATION_ACTION=Audit in clusters/<env>/settings.yaml, then switch to Deny.
 #
 # Checks only the namespaces the apps ResourceSet creates, which Flux Operator
 # labels with its name when it applies them. Components, system namespaces and

@@ -1,0 +1,21 @@
+# The gateway serves the Headlamp hostname.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: headlamp
+      app.kubernetes.io/instance: headlamp
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-system/sa/main-gateway-istio
+      to:
+        - operation:
+            ports:
+              - "4466"

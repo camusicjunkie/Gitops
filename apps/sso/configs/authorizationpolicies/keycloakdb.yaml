@@ -1,0 +1,17 @@
+# The CNPG operator polls each instance's status port. It isn't in the mesh,
+# so it has no identity to match: the port is open to any caller.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keycloak-db
+  namespace: sso
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: keycloak-db
+  action: ALLOW
+  rules:
+    - to:
+        - operation:
+            ports:
+              - "8000"

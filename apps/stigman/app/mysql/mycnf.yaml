@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  namespace: stigman
+  labels:
+    app: mysql
+data:
+  my.cnf: |
+    [mysqld]
+    innodb_buffer_pool_size = 268435456
+    sort_buffer_size = 8388608
+    innodb_redo_log_capacity = 268435456
+    tmp_table_size = 67108864
+    max_heap_table_size = 67108864

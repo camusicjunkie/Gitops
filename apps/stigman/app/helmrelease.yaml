@@ -14,7 +14,7 @@ spec:
     imagePullSecrets:
       - name: harbor-pull
     mysql:
-      # We run our own MySQL 8.4 StatefulSet (mysql/mysql.yaml); the chart's
+      # We run our own MySQL 8.4 StatefulSet (mysql/statefulset.yaml); the chart's
       # bundled one expects the Docker Hub image, not the DHI one.
       enabled: false
     httpRoute:
@@ -44,7 +44,7 @@ spec:
       # Keycloak resolves backchannel URLs dynamically (apps/sso/configs/keycloak.yaml),
       # so in-cluster discovery advertises an in-cluster http jwks_uri: no
       # hairpin through the gateway.
-      # STIGMAN_OIDC_CA_CERTS trusts the internal CA (internal-ca.yaml) for
+      # STIGMAN_OIDC_CA_CERTS trusts the internal CA (certificate.yaml) for
       # the API's OIDC discovery and JWKS calls only.
       extraEnv:
         - name: STIGMAN_LOG_LEVEL

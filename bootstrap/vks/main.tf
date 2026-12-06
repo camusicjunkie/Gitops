@@ -77,7 +77,7 @@ module "flux_operator_bootstrap" {
         extraEnvs         = [{ name = "SSL_CERT_FILE", value = "/etc/harbor-ca/ca.crt" }]
       })
     }
-    instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/instance.yaml", {
+    instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/fluxinstance.yaml", {
       HARBOR_HOST    = var.harbor_host
       HARBOR_PROJECT = var.harbor_project
       GIT_REPO_URL   = var.git_repo_url

@@ -4,7 +4,6 @@ namespace: sso
 resources:
   - cronjob.yaml
   - job.yaml
-  - secret.yaml
   - secrets
 
 # The realm config is mounted into the CronJob from this ConfigMap.

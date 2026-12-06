@@ -104,7 +104,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Dynamic App Discovery** | `ArtifactGenerator` + `ResourceSetInputProvider` + `ResourceSet` | Eliminates manual `ks.yaml` registration files per app. Adding `apps/my-app/app/` automatically creates its `Kustomization` without editing `clusters/`. |
 | **Unit of Reconciliation** | One `Kustomization` per app and per infra stage | **Failure isolation**: a broken Helm chart or bad config in `stigman` only fails `stigman`, never blocking `headlamp` or `cert-manager`. |
-| **No Kustomize Overlays** | Single `apps/` catalog parameterized by `settings.yaml` | Avoids duplicating `apps/base`, `apps/staging`, `apps/production` trees. Staging and production run identical structure with different `APPS_SUBDOMAIN` values. |
+| **No Kustomize Overlays** | Single `apps/` catalog parameterized by `clusters/<env>/configmap.yaml` | Avoids duplicating `apps/base`, `apps/staging`, `apps/production` trees. Staging and production run identical structure with different `APPS_SUBDOMAIN` values. |
 | **Shared Helm Defaults** | Feature gates on `FluxInstance` + strategic merge patches in `ResourceSet` | `DefaultToRetryOnFailure=true` and `CancelHealthCheckOnNewRevision=true` remove copy-pasted retry/remediation blocks from every `HelmRelease`. |
 | **Chart Source Format** | 100% `OCIRepository` with `layerSelector` | Standardizes all charts onto OCI artifacts so `flux mirror` / Harbor replication works identically for every component. |
 | **File Hygiene** | 1 resource per file, dash-free filenames | Makes Git diffs surgical, prevents merge conflicts, and keeps `kustomization.yaml` listings predictable. |
@@ -118,14 +118,14 @@ flowchart TD
 | **Bootstrap Method** | OpenTofu `flux-operator-bootstrap` module | Purpose-built by the Flux Operator authors. Unlike CAPI `ClusterResourceSet` (`CRS`), it does not require Supervisor RBAC grants from another team, avoids storing pull secrets in the vSphere Namespace, and handles Helm adoption/readiness cleanly. Since Blue/Green clusters are rebuilt quarterly at most, on-demand CRS auto-injection is unnecessary. |
 | **One Bootstrap Root** | `bootstrap/vks/` only | `bootstrap/vks/` uses `backend "http" {}` (GitLab-managed state per cluster) and Harbor/GitLab CI variables. There is no insecure-registry path: a local test is a staging Workload cluster on kind, bootstrapped by `bootstrap/vks/` against a TLS registry with auth (ADR 0001). |
 | **Harbor Integration** | GitLab native Harbor integration variables (`HARBOR_HOST`, `HARBOR_PROJECT`, `HARBOR_USERNAME`, `HARBOR_PASSWORD`) | Eliminates duplicate manual CI/CD secrets. `.gitlab-ci.yml` maps them directly to `TF_VAR_*`, and `CI_PROJECT_URL` supplies the Git repo URL. |
-| **Zero Hardcoded Values** | `templatefile()` on `instance.yaml` + `flux-runtime-info` | Neither `bootstrap/vks/` nor `clusters/{staging,production}/` contains hardcoded network domains, Harbor hostnames, or Git URLs. The same repo works unchanged across isolated networks. |
+| **Zero Hardcoded Values** | `templatefile()` on `fluxinstance.yaml` + `flux-runtime-info` | Neither `bootstrap/vks/` nor `clusters/{staging,production}/` contains hardcoded network domains, Harbor hostnames, or Git URLs. The same repo works unchanged across isolated networks. |
 
 ---
 
 ### Module 3: Variables, Strict Substitution & Blue/Green Operations
 
 1. **Why Two-Part Domains (`${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`)?**
-   * `APPS_SUBDOMAIN` (`apps` or `staging.apps`) is an **environment** property committed in `clusters/<env>/settings.yaml`.
+   * `APPS_SUBDOMAIN` (`apps` or `staging.apps`) is an **environment** property committed in `clusters/<env>/configmap.yaml`.
    * `NETWORK_DOMAIN` is a **network** property injected at bootstrap into `flux-runtime-info`.
    * Flux `postBuild` substitution is single-pass (variables cannot reference other variables inside a ConfigMap), so manifests compose `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}` directly.
 

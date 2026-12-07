@@ -26,7 +26,11 @@ variables:
   TF_HTTP_USERNAME: gitlab-ci-token
   TF_HTTP_PASSWORD: ${CI_JOB_TOKEN}
 
-stages: [validate, plan, apply, verify]
+  # flux-operator-bootstrap's own tag for module 0.10.0 (v<chart version>);
+  # keep it equal to the module version pinned in bootstrap/vks/main.tf.
+  BOOTSTRAP_IMAGE_TAG: v0.10.0
+
+stages: [validate, build, plan, apply, verify]
 
 # Waits for CAPI Cluster readiness on the Supervisor, fetches its admin kubeconfig,
 # and always cleans up the temporary kubeconfig file on exit.
@@ -87,6 +91,46 @@ validate-names:
   extends: .validate-scripts
   script:
     - scripts/validate-names
+
+# Builds the flux-operator-bootstrap Job image with Harbor's trust and a
+# chart-pull login (#24) on every bootstrap run, so a rotated CA or robot token
+# reaches the next run. The module gives the Job no volumes, pull secrets or CA
+# input, and the Job's helm pull of the operator chart neither logs in nor
+# trusts more than the CAs inside the image.
+# - Go (helm, kubectl, flux) loads every file in /etc/ssl/certs next to the
+#   system bundle, so the Harbor CA only needs copying in.
+# - registry.json is a Helm registry config for the pull-only BOOTSTRAP_PULL_*
+#   robot; the module's job.env points HELM_REGISTRY_CONFIG at it. Anyone who
+#   can pull this image can already pull from the project.
+# from/copy/commit, not `buildah build`, which needs /dev/fuse for its
+# build-context overlay. With vfs storage buildah needs no privileges, only a
+# runner Pod whose seccomp profile allows user namespaces (the kubelet's
+# default, Unconfined, does). The module tags the Job image with its own
+# version, so the site-built image keeps that tag under its own repository
+# (harbor_bootstrap_image).
+bootstrap-image:
+  stage: build
+  image: $BUILDAH_IMAGE
+  rules:
+    - if: $CLUSTER
+  variables:
+    STORAGE_DRIVER: vfs
+    BASE: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-bootstrap:${BOOTSTRAP_IMAGE_TAG}
+    SITE: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-bootstrap-site:${BOOTSTRAP_IMAGE_TAG}
+  script:
+    - mkdir -p /tmp/bootstrap-image && cd /tmp/bootstrap-image
+    - printf '%s\n' "$TF_VAR_harbor_ca" > harbor-ca.crt
+    - printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$HARBOR_HOST"
+        "$(printf '%s:%s' "$BOOTSTRAP_PULL_USERNAME" "$BOOTSTRAP_PULL_PASSWORD" | base64 -w0)" > registry.json
+    # buildah's own trust of Harbor, for the pull and push
+    - mkdir certs && cp harbor-ca.crt certs/ca.crt
+    - printf '%s' "$HARBOR_PASSWORD" | buildah login --cert-dir certs
+        -u "$HARBOR_USERNAME" --password-stdin "$HARBOR_HOST"
+    - ctr=$(buildah from --cert-dir certs "$BASE")
+    - buildah copy --chmod 0644 "$ctr" harbor-ca.crt /etc/ssl/certs/harbor-ca.crt
+    - buildah copy --chmod 0644 "$ctr" registry.json /etc/helm/registry.json
+    - buildah commit "$ctr" "$SITE"
+    - buildah push --cert-dir certs "$SITE"
 
 plan:
   stage: plan

@@ -42,20 +42,26 @@ provider "helm" {
 module "flux_operator_bootstrap" {
   # For air-gapped environments, mirror this module to internal GitLab and update source:
   # source = "git::https://<gitlab-host>/mirrors/terraform-kubernetes-flux-operator-bootstrap.git?ref=v0.10.0"
-  source  = "controlplaneio-fluxcd/flux-operator-bootstrap/kubernetes"
-  version = "~> 0.10.0"
+  source = "controlplaneio-fluxcd/flux-operator-bootstrap/kubernetes"
+  # Exact: the Job image tag is the module version, and the bootstrap-image CI
+  # job builds that tag (BOOTSTRAP_IMAGE_TAG in .gitlab-ci.yml). Bump both.
+  version = "0.10.0"
 
   revision = var.bootstrap_revision
 
-  # The module (0.10.0 is the latest) gives the Job no imagePullSecrets,
-  # volumes or CA input, only image, affinity, tolerations, host_network and
-  # env. So the nodes must pull this image from Harbor with their own registry
-  # credentials, and the Job's helm pull of the operator chart from Harbor
-  # trusts only the CAs inside the image: Harbor's CA has to be in it (a
-  # site-built image, set through harbor_bootstrap_image).
+  # The module gives the Job no imagePullSecrets, volumes or CA input (#24).
+  # The nodes pull this image from Harbor with the Supervisor's registry
+  # credentials. The image is site-built (bootstrap-image in .gitlab-ci.yml)
+  # with Harbor's CA and a pull-only Helm registry login, for the Job's helm
+  # pull of the operator chart. Always: a rebuild after a CA or token rotation
+  # keeps the tag, so a node's cached copy would be stale.
   job = {
     image = {
-      repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_bootstrap_image}"
+      repository  = "${var.harbor_host}/${var.harbor_project}/${var.harbor_bootstrap_image}"
+      pull_policy = "Always"
+    }
+    env = {
+      HELM_REGISTRY_CONFIG = "/etc/helm/registry.json"
     }
   }
 

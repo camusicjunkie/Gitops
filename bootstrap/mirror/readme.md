@@ -9,7 +9,7 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
 | File | Purpose |
 | :--- | :--- |
 | [`hosts.yaml`](hosts.yaml) | Registry credentials template for `flux mirror login` (rendered via `envsubst`) |
-| [`bootstrap.yaml`](bootstrap.yaml) | Day-0 bootstrap extras not covered by `flux operator distro mirror` (`flux-operator-bootstrap`, `gitlab-runner`, `gitlab-opentofu`, Trivy DBs) |
+| [`bootstrap.yaml`](bootstrap.yaml) | Day-0 bootstrap extras not covered by `flux operator distro mirror` (`flux-operator-bootstrap`, `gitlab-runner`, `gitlab-opentofu`, `buildah`, Trivy DBs) |
 | [`platform.yaml`](platform.yaml) | Steady-state `apps/` Helm charts and `dhi.io` hardened container images |
 | [`mirror.sh`](mirror.sh) | Wrapper script that authenticates and runs `flux operator distro mirror` + `flux mirror sync`, then verifies the dhi.io signatures in Harbor |
 | [`dhi.pub`](dhi.pub) | Docker's public key for dhi.io signatures ([source](https://registry.scout.docker.com/keyring/dhi/latest.pub)) |

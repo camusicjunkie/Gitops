@@ -8,7 +8,8 @@ apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
 artifacts:
-  # flux-operator-bootstrap Job image (used by the OpenTofu bootstrap module)
+  # flux-operator-bootstrap Job image: the base the bootstrap-image CI job
+  # adds Harbor's CA and a pull-only login to
   - source: ghcr.io/controlplaneio-fluxcd/flux-operator-bootstrap
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-bootstrap
     selector:
@@ -48,6 +49,16 @@ artifacts:
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/gitlab-opentofu
     selector:
       semver: ">=0.50.0"
+      limit: 1
+
+  # buildah for the bootstrap-image CI job (BUILDAH_IMAGE)
+  - source: quay.io/buildah/stable
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/buildah
+    selector:
+      regex:
+        pattern: '^v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
       limit: 1
 
   # Trivy CVE DBs use stable mutable tags, so re-syncs must overwrite

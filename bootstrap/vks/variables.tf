@@ -37,8 +37,8 @@ variable "harbor_project" {
 
 variable "harbor_bootstrap_image" {
   type        = string
-  default     = "flux/flux-operator-bootstrap"
-  description = "Image path for flux-operator-bootstrap inside <harbor_host>/<harbor_project>"
+  default     = "flux/flux-operator-bootstrap-site"
+  description = "Image path for the flux-operator-bootstrap Job inside <harbor_host>/<harbor_project>: the image the bootstrap-image CI job builds with Harbor's CA"
 }
 
 variable "flux_operator_version" {
@@ -83,7 +83,7 @@ variable "image_automation_git_token" {
 
 variable "harbor_ca" {
   type        = string
-  description = "PEM CA of Harbor's certificate (stored as harbor-ca in flux-system, key ca.crt). Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it, since Flux's controllers do not see the nodes' trust."
+  description = "PEM CA of Harbor's certificate (stored as harbor-ca in flux-system, key ca.crt). Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it, since Flux's controllers do not see the nodes' trust, and the bootstrap-image CI job builds it into the bootstrap Job image."
 
   validation {
     condition     = trimspace(var.harbor_ca) != ""

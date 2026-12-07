@@ -173,7 +173,7 @@ To onboard a new application `my-service`:
 | Trigger | Stages | Purpose |
 | :--- | :--- | :--- |
 | Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, and the `scripts/validate-*` checks, which [`.github/workflows/validate.yaml`](file:///d:/Gitops/.github/workflows/validate.yaml) also runs on every GitHub pull request |
-| Manual run with `CLUSTER=<name>` | `plan` → `apply` → `smoke-test` | Waits for CAPI `Cluster` readiness, fetches kubeconfig, bootstraps Flux, and tests apps via `curl --resolve` |
+| Manual run with `CLUSTER=<name>` | `build` → `plan` → `apply` → `smoke-test` | Builds the bootstrap Job image with Harbor's CA and a pull-only login (`bootstrap-image`), waits for CAPI `Cluster` readiness, fetches kubeconfig, bootstraps Flux, and tests apps via `curl --resolve` |
 
 ### Required CI/CD Variables
 
@@ -182,6 +182,9 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 | Variable | Scope | Purpose |
 | :--- | :--- | :--- |
 | `TOFU_CI_IMAGE` | project / group | CI image containing `tofu`, `kubectl`, `curl`, and provider mirror, for the `plan`, `apply` and `verify` jobs. The `validate-*` jobs use public images pinned in `.gitlab-ci.yml` |
+| `BUILDAH_IMAGE` | project / group | buildah image for the `bootstrap-image` job, mirrored to `<harbor_host>/<harbor_project>/gitlab/buildah` by `bootstrap/mirror/bootstrap.yaml` |
+| `BOOTSTRAP_PULL_USERNAME` | project (protected) | Pull-only Harbor robot for `<harbor_project>`, baked into the bootstrap Job image as its Helm registry login: the Job's helm pull of the `flux-operator` chart has no other way to log in |
+| `BOOTSTRAP_PULL_PASSWORD` | project (Masked, protected) | That robot's token. Give it pull only: anyone who can pull the bootstrap Job image can read it |
 | `VSPHERE_NS` | project / group | vSphere Supervisor namespace hosting CAPI `Cluster` objects |
 | `SUPERVISOR_KUBECONFIG` | project (File, protected) | Long-lived service account kubeconfig for the vSphere Namespace |
 | `INTERNAL_CA_BUNDLE` | project (File) | Internal CA bundle for `smoke-test` HTTPS checks |
@@ -191,7 +194,7 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 | `TF_VAR_gitlab_deploy_token` | project (Masked, protected) | Flux Git Deploy Token (`read_repository` only) |
 | `TF_VAR_image_automation_git_token_username` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token username for image automation (management clusters only) |
 | `TF_VAR_image_automation_git_token` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token (`write_repository` scope), stored as `image-automation-push` on management clusters only |
-| `TF_VAR_harbor_ca` | project | PEM CA of Harbor's certificate, stored as `harbor-ca` (`ca.crt`) in `flux-system`. Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it |
+| `TF_VAR_harbor_ca` | project | PEM CA of Harbor's certificate, stored as `harbor-ca` (`ca.crt`) in `flux-system`. Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it, and the `bootstrap-image` job builds it into the bootstrap Job image |
 | `TF_VAR_devcontainer_repo_url` | group | Devcontainer repository URL on this GitLab, stored as `DEVCONTAINER_REPO_URL` (management clusters only) |
 | `TF_VAR_devcontainer_deploy_token_username` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token username (management clusters only) |
 | `TF_VAR_devcontainer_deploy_token` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token, stored as `devcontainer-git` (management clusters only) |

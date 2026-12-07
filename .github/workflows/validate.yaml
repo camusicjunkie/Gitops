@@ -1,0 +1,25 @@
+# Runs the validate checks on every pull request, before it merges, and on main.
+# The logic lives in scripts/; this file and .gitlab-ci.yml only call it.
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    # Ships python3, PyYAML and kubectl; the digest pins the exact image behind the tag.
+    container: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [validate-manifests, validate-secrets, validate-names]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: scripts/${{ matrix.check }}

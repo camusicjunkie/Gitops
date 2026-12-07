@@ -62,35 +62,30 @@ validate-tofu:
     - tofu init -backend=false -input=false
     - tofu validate
 
-validate-manifests:
+# The checks live in scripts/, so GitHub Actions (.github/workflows/validate.yaml) runs the same ones.
+.validate-scripts:
   extends: .validate-rules
   image:
-    name: ghcr.io/fluxcd/flux-cli:v2.10.0   # ships kubectl
-    entrypoint: [""]
-  script:
-    - kubectl kustomize clusters/management > /dev/null
-    - kubectl kustomize clusters/staging > /dev/null
-    - kubectl kustomize clusters/production > /dev/null
-    - kubectl kustomize shared/resourcesets > /dev/null
-    - kubectl kustomize shared/notifications > /dev/null
-    - kubectl kustomize shared/receiver > /dev/null
-    - echo "All cluster and shared manifests validated successfully."
+    # Ships python3, PyYAML and kubectl; the digest pins the exact image behind the tag.
+    name: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
 
-# Every Secret in Git must be SOPS-encrypted. Service account token Secrets carry no data
-# (the API server fills them in), so they are exempt.
-validate-secrets:
-  extends: .validate-rules
-  image:
-    name: ghcr.io/fluxcd/flux-cli:v2.10.0   # no git, so find lists the files
-    entrypoint: [""]
+# Renders every kustomization root and fails on files their kustomization.yaml does not list.
+validate-manifests:
+  extends: .validate-scripts
   script:
-    - |
-      fail=0
-      for f in $(find . -path ./.git -prune -o \( -name '*.yaml' -o -name '*.yml' \) -type f -exec grep -l '^kind: Secret' {} +); do
-        grep -q '^type: kubernetes.io/service-account-token' "$f" && continue
-        grep -q '^sops:' "$f" || { echo "Not SOPS-encrypted: $f"; fail=1; }
-      done
-      exit $fail
+    - scripts/validate-manifests
+
+# Every Secret in Git must be SOPS-encrypted, at a path .sops.yaml matches.
+validate-secrets:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-secrets
+
+# The mechanical rules of README "File and Folder Naming".
+validate-names:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-names
 
 plan:
   stage: plan

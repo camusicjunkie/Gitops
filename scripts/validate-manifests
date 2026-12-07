@@ -5,7 +5,8 @@ A root is a folder with a kustomization.yaml that no parent kustomization.yaml l
 Flux reaches it through a Kustomization or ArtifactGenerator path instead. A file
 missing from its folder's kustomization.yaml still renders, and Flux reports Ready
 without applying it, so every manifest and Kustomize subfolder must be listed.
-Usage: scripts/validate-manifests (from anywhere; needs python3, PyYAML and kubectl)
+Usage: python scripts/validate-manifests, or scripts/validate-manifests on Linux through the shebang.
+Needs python3, PyYAML and kubectl; resolves the repo root itself, so it runs from any folder.
 """
 import glob
 import os

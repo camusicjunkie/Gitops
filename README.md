@@ -135,6 +135,10 @@ These rules cover Kubernetes manifests. Other YAML, such as tool configs (`boots
 
 A folder appears at the second file: a lone object stays beside its siblings (`stigman/app/authorizationpolicy.yaml`). Every folder Kustomize reads has a `kustomization.yaml` listing its files and subfolders, and a comment that applies to the whole folder goes there.
 
+CI enforces the mechanical parts on every pull request; run the same scripts locally with `python scripts/<name>`:
+- [`scripts/validate-names`](file:///d:/Gitops/scripts/validate-names): lowercase names, `.yaml`, and one manifest per file, with vendored files exempt.
+- [`scripts/validate-manifests`](file:///d:/Gitops/scripts/validate-manifests): every file and subfolder is listed in its folder's `kustomization.yaml`, and every kustomization root renders.
+
 ---
 
 ## Adding a New Application (Developer Self-Service)
@@ -168,7 +172,7 @@ To onboard a new application `my-service`:
 
 | Trigger | Stages | Purpose |
 | :--- | :--- | :--- |
-| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, and `kubectl kustomize` on all clusters |
+| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, and the `scripts/validate-*` checks, which [`.github/workflows/validate.yaml`](file:///d:/Gitops/.github/workflows/validate.yaml) also runs on every GitHub pull request |
 | Manual run with `CLUSTER=<name>` | `plan` → `apply` → `smoke-test` | Waits for CAPI `Cluster` readiness, fetches kubeconfig, bootstraps Flux, and tests apps via `curl --resolve` |
 
 ### Required CI/CD Variables
@@ -213,7 +217,9 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
 * **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
 
-The `validate-secrets` CI job fails when any `kind: Secret` file has no `sops:` block. Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](file:///d:/Gitops/bootstrap/supervisor/secret.yaml), are exempt because they hold no data.
+[`scripts/validate-secrets`](file:///d:/Gitops/scripts/validate-secrets) fails when any `kind: Secret` file has no `sops:` block, or sits at a path no `.sops.yaml` `path_regex` matches (the next `sops <file>` would fail with "no matching creation rule"). Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](file:///d:/Gitops/bootstrap/supervisor/secret.yaml), are exempt because they hold no data. CI runs it on every pull request; run it locally with `python scripts/validate-secrets`.
+
+Comments above a SOPS-encrypted file's data can be edited without the key, because the MAC in SOPS 3.13.3 covers values only.
 
 During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system/sops-age`, and both `flux-system` and `ResourceSet` Kustomizations decrypt secrets automatically via `spec.decryption.provider: sops`. A Flux Kustomization without `decryption` applies the ciphertext as-is and still reports Ready, so every Kustomization that applies a Secret from this repo must set it.
 

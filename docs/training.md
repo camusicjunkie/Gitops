@@ -159,9 +159,11 @@ flowchart TD
 
 ### Lab 3: Simulate a Blue/Green Cutover Check (10 mins)
 1. Inspect `.gitlab-ci.yml` `smoke-test` stage.
-2. Practice testing an alternate cluster VIP without modifying DNS:
+2. Practice testing an alternate cluster VIP without modifying DNS. Look up the gateway's load balancer address the way `smoke-test` does:
    ```bash
+   VIP=$(kubectl -n istio-system get service main-gateway-istio \
+     -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
    curl --cacert internal-ca.crt \
-     --resolve headlamp.staging.apps.example.local:443:10.96.150.65 \
+     --resolve "headlamp.staging.apps.example.local:443:${VIP}" \
      https://headlamp.staging.apps.example.local/
    ```

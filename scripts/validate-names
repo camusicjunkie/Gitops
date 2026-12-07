@@ -40,6 +40,12 @@ def paths():
                 yield f"{rel}/{name}", False
 
 
+def is_empty(node):
+    """True for a document with no content: nothing, or only comments, after "---"."""
+    return node is None or (isinstance(node, yaml.ScalarNode) and node.value == ""
+                                and node.style is None)
+
+
 def main():
     fail = 0
     for path, is_dir in paths():
@@ -55,7 +61,8 @@ def main():
             print(f"Not .yaml: {path}")
             fail = 1
         with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            docs = [d for d in yaml.compose_all(f) if d is not None]
+            # A trailing "---", alone or before comments, composes to an empty scalar, not a document.
+            docs = [d for d in yaml.compose_all(f) if not is_empty(d)]
         if len(docs) > 1:
             print(f"More than one YAML document: {path}")
             fail = 1

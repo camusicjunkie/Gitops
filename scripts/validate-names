@@ -47,6 +47,13 @@ def vendored(path, pattern):
     return len(parts) == len(globs) and all(fnmatch.fnmatchcase(p, g) for p, g in zip(parts, globs))
 
 
+def parse_reason(error):
+    """One line saying why PyYAML could not parse a file, with the line and column."""
+    mark = getattr(error, "problem_mark", None)
+    reason = " ".join((getattr(error, "problem", None) or str(error)).split())
+    return f"{reason} (line {mark.line + 1}, column {mark.column + 1})" if mark else reason
+
+
 def is_empty(node):
     """True for a document with no content: nothing, or only comments, after "---"."""
     return node is None or (isinstance(node, yaml.ScalarNode) and node.value == ""
@@ -67,9 +74,14 @@ def main():
         if name.endswith(".yml"):
             print(f"Not .yaml: {path}")
             fail = 1
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            # A trailing "---", alone or before comments, composes to an empty scalar, not a document.
-            docs = [d for d in yaml.compose_all(f) if not is_empty(d)]
+        try:
+            with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+                # A trailing "---", alone or before comments, composes to an empty scalar, not a document.
+                docs = [d for d in yaml.compose_all(f) if not is_empty(d)]
+        except yaml.YAMLError as e:
+            print(f"Cannot parse YAML: {path}: {parse_reason(e)}")
+            fail = 1
+            continue
         if len(docs) > 1:
             print(f"More than one YAML document: {path}")
             fail = 1

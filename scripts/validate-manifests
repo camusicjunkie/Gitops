@@ -39,10 +39,15 @@ def references(kdir):
                 "generators", "validators", "configurations", "crds"):
         # Inline transformers and patches are YAML text, not paths; skip anything multi-line.
         refs += [r for r in k.get(key) or [] if isinstance(r, str) and "\n" not in r]
-    for key in ("patches", "replacements"):
+    for key in ("patches", "patchesJson6902", "replacements"):
         refs += [p["path"] for p in k.get(key) or [] if isinstance(p, dict) and "path" in p]
+    for chart in k.get("helmCharts") or []:
+        refs += [chart["valuesFile"]] if chart.get("valuesFile") else []
+        refs += chart.get("additionalValuesFiles") or []
     for key in ("configMapGenerator", "secretGenerator"):
         for gen in k.get(key) or []:
+            refs += gen.get("envs") or []
+            refs += [gen["env"]] if gen.get("env") else []
             # files entries are "path" or "key=path", and may be globs such as realm/*.yaml.
             for entry in gen.get("files") or []:
                 pattern = entry.split("=", 1)[-1]

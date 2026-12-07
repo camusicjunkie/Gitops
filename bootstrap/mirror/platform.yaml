@@ -229,12 +229,15 @@ artifacts:
       limit: 3
 
   # apps/sso
+  # The Keycloak server stays on the operator's minor line: this pattern, the
+  # operator pin below, the keycloak ImagePolicy range, and the operator and
+  # CRDs vendored by apps/sso/controllers/update.sh move together.
   - source: dhi.io/keycloak
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak
     includeReferrers: true
     selector:
       regex:
-        pattern: '^(?P<version>26\.[0-9]+\.[0-9]+)$'
+        pattern: '^(?P<version>26\.8\.[0-9]+)$'
         extract: "$version"
       sortBy: semver
       limit: 3

@@ -48,7 +48,7 @@ Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 
 1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, and `GIT_REPO_URL`.
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
-3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN` and `GATEWAY_CLUSTERIP`.
+3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN`, `CLUSTER_ISSUER`, `MTLS_MODE`, and `KYVERNO_VALIDATION_ACTION`.
 4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
 5. **Strict Substitution (`StrictPostBuildSubstitutions=true`)** fails reconciliation if any variable is missing. Manifests containing literal `${...}` syntax (such as Keycloak realm JSON or MySQL shell scripts) carry the `kustomize.toolkit.fluxcd.io/substitute: disabled` annotation.
 
@@ -84,7 +84,7 @@ d:/Gitops/
 │   │   │   └── devcontainer.yaml       # Self-contained ResourceSet syncing + automating the devcontainer repository
 │   │   └── notifications.yaml          # Flux Kustomization -> shared/notifications
 │   ├── production/                     # Production entrypoint (APPS_SUBDOMAIN: apps)
-│   │   ├── settings.yaml               # Environment ConfigMap cluster-settings (APPS_SUBDOMAIN, GATEWAY_CLUSTERIP)
+│   │   ├── settings.yaml               # Environment ConfigMap cluster-settings (see Variable Flow)
 │   │   ├── flux-system/                # FluxInstance 'flux' with strict postBuild & feature gates
 │   │   ├── resourcesets.yaml           # Flux Kustomization -> shared/resourcesets
 │   │   ├── notifications.yaml          # Flux Kustomization -> shared/notifications
@@ -108,7 +108,7 @@ d:/Gitops/
     │   └── configs/                    # Headlamp UI, internal CA trust, httproute, authorizationpolicies/
     ├── istio-system/
     │   ├── controllers/                # gatewayapi/, base/, istiod/, cni/, ztunnel/
-    │   └── configs/                    # gatewayoptions, gateway, peerauthentication, clusterrole
+    │   └── configs/                    # gateway, certificate, peerauthentication, clusterrole
     ├── kyverno/
     │   ├── controllers/                # kyverno controller
     │   └── configs/                    # policies/
@@ -127,7 +127,7 @@ These rules cover Kubernetes manifests. Other YAML, such as tool configs (`boots
 
 1. **One manifest per file.** Vendored files are the only exception: they keep upstream's contents, name and extension (`apps/sso/controllers/operator/operator.yml`, `crds/`), so a refresh script can overwrite them.
 2. **Lowercase, words run together:** `helmrelease.yaml`, `samenamespace.yaml`, `harborimages.yaml`. A folder named after a namespace keeps its hyphens (`apps/cert-manager/`). Extension `.yaml`.
-3. **A file is named after its kind** (`helmrelease.yaml`, `statefulset.yaml`, `clusterrolebinding.yaml`), and so is a Kustomize patch, which `patches:` in `kustomization.yaml` marks as one (`operator/deployment.yaml`). Two kinds say nothing about what they hold, so they are named after their subject instead: a Flux Kustomization after what it deploys (`clusters/staging/notifications.yaml`), and a ConfigMap after what it configures (`clusters/staging/settings.yaml`, `istio-system/configs/gatewayoptions.yaml`). A Secret stays `secret.yaml`, or `secrets/<subject>.yaml`, because those are the only names `.sops.yaml` encrypts. Two ways to shorten a kind:
+3. **A file is named after its kind** (`helmrelease.yaml`, `statefulset.yaml`, `clusterrolebinding.yaml`), and so is a Kustomize patch, which `patches:` in `kustomization.yaml` marks as one (`operator/deployment.yaml`). Two kinds say nothing about what they hold, so they are named after their subject instead: a Flux Kustomization after what it deploys (`clusters/staging/notifications.yaml`), and a ConfigMap after what it configures (`clusters/staging/settings.yaml`, `stigman/app/mysql/mycnf.yaml`). A Secret stays `secret.yaml`, or `secrets/<subject>.yaml`, because those are the only names `.sops.yaml` encrypts. Two ways to shorten a kind:
    - Drop the part of the kind the folder already says (`imageautomation/<image>/policy.yaml` for an ImagePolicy).
    - Use the kind's kubectl short name if it is on this list: `pvc` (PersistentVolumeClaim). Adding a short name to the list is a decision for this README, not for one file.
 4. **Several objects of one kind go in a folder named after the kind, in the plural** (`authorizationpolicies/`, `secrets/`), or its short form only where the parent folder leaves no doubt (`kyverno/configs/policies/`, `imageautomation/updates/`). Inside it, each file is named after its subject: what the object checks, protects or serves (`policies/harborimages.yaml`, `updates/management.yaml`). An AuthorizationPolicy's subject is the workload it opens to other namespaces (`authorizationpolicies/keycloak.yaml`); the two namespace defaults are named after what they do (`allownothing.yaml`, `samenamespace.yaml`). The Flux Kustomizations in `clusters/<env>/` are the exception: they sit at the root of the cluster folder, as in Flux's own repository layout, because that folder is the cluster's entry point.

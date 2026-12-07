@@ -5,7 +5,8 @@ File and folder names are lowercase, manifests use .yaml, and each file holds on
 manifest (no second YAML document). Vendored files keep upstream's name, extension
 and contents, so they are exempt from the last two. Naming a file after its kind or
 subject is left to review.
-Usage: scripts/validate-names (from anywhere; needs python3 and PyYAML)
+Usage: python scripts/validate-names, or scripts/validate-names on Linux through the shebang.
+Needs python3 and PyYAML; resolves the repo root itself, so it runs from any folder.
 """
 import fnmatch
 import os

@@ -16,7 +16,8 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Tool configs and hand-applied manifests (bootstrap/) and docs follow their own names.
 SKIP_DIRS = {"bootstrap", "docs"}
-# Files an update.sh overwrites from upstream.
+# Files an update.sh overwrites from upstream. This list mirrors the update.sh outputs;
+# keep the two in step when a vendored path changes.
 VENDORED = [
     "apps/sso/controllers/crds/*.yml",
     "apps/sso/controllers/operator/operator.yml",
@@ -40,6 +41,12 @@ def paths():
                 yield f"{rel}/{name}", False
 
 
+def vendored(path, pattern):
+    """Match path against a VENDORED glob one segment at a time, so * never crosses a /."""
+    parts, globs = path.split("/"), pattern.split("/")
+    return len(parts) == len(globs) and all(fnmatch.fnmatchcase(p, g) for p, g in zip(parts, globs))
+
+
 def is_empty(node):
     """True for a document with no content: nothing, or only comments, after "---"."""
     return node is None or (isinstance(node, yaml.ScalarNode) and node.value == ""
@@ -55,7 +62,7 @@ def main():
             fail = 1
         if is_dir or not name.endswith((".yaml", ".yml")):
             continue
-        if any(fnmatch.fnmatch(path, v) for v in VENDORED):
+        if any(vendored(path, v) for v in VENDORED):
             continue
         if name.endswith(".yml"):
             print(f"Not .yaml: {path}")

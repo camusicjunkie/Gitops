@@ -75,13 +75,13 @@ def owned_entries(kdir, kdirs):
 
 def main():
     kdirs = set(kustomize_dirs())
-    listed = set()
+    # Gather every reference first: a parent may list a file inside a child's folder,
+    # such as patches: [{path: child/patch.yaml}], and that file counts as listed.
+    listed = set().union(*(references(kdir) for kdir in kdirs))
     fail = 0
     for kdir in sorted(kdirs):
-        refs = references(kdir)
-        listed |= refs
         for entry in owned_entries(kdir, kdirs):
-            if entry not in refs:
+            if entry not in listed:
                 print(f"Not listed in {kdir}/kustomization.yaml: {entry}")
                 fail = 1
 

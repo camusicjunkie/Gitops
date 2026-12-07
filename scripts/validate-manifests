@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Render every kustomization root and fail on files no kustomization.yaml lists.
+
+A root is a folder with a kustomization.yaml that no parent kustomization.yaml lists;
+Flux reaches it through a Kustomization or ArtifactGenerator path instead. A file
+missing from its folder's kustomization.yaml still renders, and Flux reports Ready
+without applying it, so every manifest and Kustomize subfolder must be listed.
+Usage: scripts/validate-manifests (from anywhere; needs python3, PyYAML and kubectl)
+"""
+import glob
+import os
+import subprocess
+import sys
+
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Tool configs and hand-applied manifests (bootstrap/) and docs are not Kustomize input.
+SKIP_DIRS = {"bootstrap", "docs"}
+
+
+def kustomize_dirs():
+    """Yield each in-scope folder that has a kustomization.yaml, repo-relative."""
+    for top in sorted(os.listdir(ROOT)):
+        if top.startswith(".") or top in SKIP_DIRS or not os.path.isdir(os.path.join(ROOT, top)):
+            continue
+        for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, top)):
+            dirnames.sort()
+            if "kustomization.yaml" in filenames:
+                yield os.path.relpath(dirpath, ROOT).replace(os.sep, "/")
+
+
+def references(kdir):
+    """Return the paths a kustomization.yaml names, relative to its folder."""
+    with open(os.path.join(ROOT, kdir, "kustomization.yaml"), encoding="utf-8") as f:
+        k = yaml.safe_load(f) or {}
+    refs = []
+    for key in ("resources", "components", "patchesStrategicMerge", "transformers",
+                "generators", "validators", "configurations", "crds"):
+        # Inline transformers and patches are YAML text, not paths; skip anything multi-line.
+        refs += [r for r in k.get(key) or [] if isinstance(r, str) and "\n" not in r]
+    for key in ("patches", "replacements"):
+        refs += [p["path"] for p in k.get(key) or [] if isinstance(p, dict) and "path" in p]
+    for key in ("configMapGenerator", "secretGenerator"):
+        for gen in k.get(key) or []:
+            # files entries are "path" or "key=path", and may be globs such as realm/*.yaml.
+            for entry in gen.get("files") or []:
+                pattern = entry.split("=", 1)[-1]
+                matches = glob.glob(os.path.join(ROOT, kdir, pattern))
+                refs += [os.path.relpath(m, os.path.join(ROOT, kdir)) for m in matches] or [pattern]
+    return {os.path.normpath(os.path.join(kdir, r)).replace(os.sep, "/") for r in refs}
+
+
+def owned_entries(kdir, kdirs):
+    """Yield the YAML files and Kustomize subfolders a kustomization.yaml must list.
+
+    Plain subfolders (crds/, realm/) belong to the nearest kustomization.yaml above
+    them, so their files are listed by path from there.
+    """
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, kdir)):
+        rel = os.path.relpath(dirpath, ROOT).replace(os.sep, "/")
+        for d in sorted(dirnames):
+            if f"{rel}/{d}" in kdirs:
+                yield f"{rel}/{d}"
+        dirnames[:] = sorted(d for d in dirnames if f"{rel}/{d}" not in kdirs)
+        for name in sorted(filenames):
+            if name.endswith((".yaml", ".yml")) and not (rel == kdir and name == "kustomization.yaml"):
+                yield f"{rel}/{name}"
+
+
+def main():
+    kdirs = set(kustomize_dirs())
+    listed = set()
+    fail = 0
+    for kdir in sorted(kdirs):
+        refs = references(kdir)
+        listed |= refs
+        for entry in owned_entries(kdir, kdirs):
+            if entry not in refs:
+                print(f"Not listed in {kdir}/kustomization.yaml: {entry}")
+                fail = 1
+
+    roots = sorted(kdirs - listed)
+    for root in roots:
+        result = subprocess.run(["kubectl", "kustomize", os.path.join(ROOT, root)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if result.returncode != 0:
+            print(f"kubectl kustomize {root} failed:\n{result.stderr.strip()}")
+            fail = 1
+
+    if not fail:
+        print(f"All {len(roots)} kustomization roots render and list every file.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -257,15 +257,6 @@ artifacts:
     selector:
       semver: "=18.6"
       limit: 1
-  - source: dhi.io/postgres
-    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/postgres/postgresql
-    includeReferrers: true
-    selector:
-      regex:
-        pattern: '^(?P<version>18\.[0-9]+)$'
-        extract: "$version"
-      sortBy: semver
-      limit: 1
 
   # apps/headlamp, apps/metrics-server
   # These charts pin their image tags by chart version, so each chart and its

@@ -89,7 +89,7 @@ class ValidateSecrets(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_unparseable_yaml_reported_on_one_line(self):
-        # Regression for 18ef88a: the PyYAML error spread over several lines.
+        # Regression for 18ef88a: unparseable YAML raised a traceback.
         self.write("apps/demo/broken.yaml", "metadata:\n  name: [demo\n")
 
         code, lines = self.run_script()
@@ -99,6 +99,7 @@ class ValidateSecrets(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_service_account_token_secret_is_exempt(self):
+        # Under bootstrap/ on purpose: validate-secrets walks it, unlike the naming checks.
         self.write("bootstrap/supervisor/token.yaml", """
             apiVersion: v1
             kind: Secret

@@ -22,3 +22,6 @@ crash.*.log
 !*.tfvars.example
 .terraformrc
 terraform.rc
+
+# Python bytecode from running the scripts and their tests
+__pycache__/

@@ -88,6 +88,12 @@ validate-names:
   script:
     - scripts/validate-names
 
+# Fixture tests for the scripts: each builds small repos and runs a script with --root.
+test-scripts:
+  extends: .validate-scripts
+  script:
+    - python3 -m unittest discover -s scripts/tests -v
+
 plan:
   stage: plan
   extends: .cluster-access

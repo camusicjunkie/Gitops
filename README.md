@@ -139,6 +139,8 @@ CI enforces the mechanical parts on every pull request; run the same scripts loc
 - [`scripts/validate-names`](file:///d:/Gitops/scripts/validate-names): lowercase names, `.yaml`, and one manifest per file, with vendored files exempt.
 - [`scripts/validate-manifests`](file:///d:/Gitops/scripts/validate-manifests): every file and subfolder is listed in its folder's `kustomization.yaml`, and every kustomization root renders.
 
+The scripts share [`scripts/repo.py`](file:///d:/Gitops/scripts/repo.py), which finds the repo root, walks its YAML files and reports parse errors on one line. A script built on it, so far `validate-secrets`, takes `--root <folder>` to check another folder instead of this repo. Its fixture tests in [`scripts/tests/`](file:///d:/Gitops/scripts/tests/) build small repos in temporary folders and run the script against them; CI runs them next to the checks, and locally with `python -m unittest discover -s scripts/tests`. They need only Python and PyYAML.
+
 ---
 
 ## Adding a New Application (Developer Self-Service)

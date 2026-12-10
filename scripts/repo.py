@@ -1,7 +1,7 @@
 """The repo the validate scripts check: its root, its YAML files, and how they load.
 
 Each script imports this module directly; it sits beside them, so Python finds it
-without packaging. Every script takes --root, so tests can point it at a fixture repo.
+without packaging. A script built on it takes --root, so tests can point it at a fixture repo.
 """
 import argparse
 import os
@@ -10,11 +10,12 @@ import yaml
 
 # The repo this module lives in; --root overrides it.
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Tool configs and hand-applied manifests (bootstrap/) and docs follow their own rules.
+# Tool configs and hand-applied manifests (bootstrap/) and docs follow their own rules, so
+# the naming and Kustomize checks pass skip=SKIP_DIRS. validate-secrets walks them too.
 SKIP_DIRS = {"bootstrap", "docs"}
 
 
-def root(description):
+def parse_root(description):
     """Parse the command line and return the repo root to check, as an absolute path."""
     parser = argparse.ArgumentParser(description=description,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -33,7 +34,7 @@ def yaml_files(root, skip=()):
                 yield os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
 
 
-def parse_error(path, error):
+def report_parse_error(path, error):
     """Print, on one line, why PyYAML could not parse a file, with the line and column."""
     mark = getattr(error, "problem_mark", None)
     reason = " ".join((getattr(error, "problem", None) or str(error)).split())
@@ -48,5 +49,5 @@ def load_all(root, path):
         with open(os.path.join(root, path), encoding="utf-8") as f:
             return list(yaml.safe_load_all(f))
     except yaml.YAMLError as e:
-        parse_error(path, e)
+        report_parse_error(path, e)
         return None

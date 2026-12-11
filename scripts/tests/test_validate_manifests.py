@@ -20,6 +20,8 @@ metadata:
   name: demo
 """
 
+PASS = "All 1 kustomization roots render and list every file."
+
 
 @unittest.skipUnless(shutil.which("kubectl"), "needs kubectl for kubectl kustomize; CI's image ships it")
 class ValidateManifests(unittest.TestCase):
@@ -51,7 +53,7 @@ class ValidateManifests(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["All 1 kustomization roots render and list every file."])
+        self.assertEqual(lines, [PASS])
         self.assertEqual(code, 0)
 
     def test_unlisted_file_fails(self):
@@ -98,7 +100,7 @@ class ValidateManifests(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["All 1 kustomization roots render and list every file."])
+        self.assertEqual(lines, [PASS])
         self.assertEqual(code, 0)
 
     def test_helm_chart_values_files_count_as_listed(self):
@@ -119,7 +121,7 @@ class ValidateManifests(unittest.TestCase):
 
         _, lines = self.run_script()
 
-        self.assertEqual([l for l in lines if l.startswith("Not listed")], [])
+        self.assertEqual([line for line in lines if line.startswith("Not listed")], [])
 
     def test_parent_path_into_child_folder_counts_as_listed(self):
         # Regression for c9d0534: a file the parent names through a path into a child
@@ -146,7 +148,7 @@ class ValidateManifests(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["All 1 kustomization roots render and list every file."])
+        self.assertEqual(lines, [PASS])
         self.assertEqual(code, 0)
 
     def test_root_that_fails_to_render_fails(self):
@@ -161,6 +163,16 @@ class ValidateManifests(unittest.TestCase):
 
         self.assertEqual(lines[0], "kubectl kustomize apps/demo failed:")
         self.assertRegex("\n".join(lines[1:]), r"missing\.yaml")
+        self.assertEqual(code, 1)
+
+    def test_unparseable_kustomization_reported_on_one_line(self):
+        self.write("apps/demo/kustomization.yaml", "resources: [configmap.yaml\n")
+        self.write("apps/demo/configmap.yaml", CONFIGMAP)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(len(lines), 1, lines)
+        self.assertRegex(lines[0], r"^Cannot parse YAML: apps/demo/kustomization\.yaml: .+ \(line \d+, column \d+\)$")
         self.assertEqual(code, 1)
 
 

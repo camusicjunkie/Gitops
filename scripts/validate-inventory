@@ -40,6 +40,11 @@ def harbor_path(entry):
     return path
 
 
+def is_chart(entry):
+    """Whether the entry is a Helm chart: listed under charts, or mirrored into a charts folder."""
+    return "name" in entry or "charts" in harbor_path(entry).split("/")
+
+
 def written(path, text):
     """Whether text names the Harbor path in full, so kyverno/kyverno does not match kyverno/kyverno-cli."""
     return re.search(r"\$\{HARBOR_PROJECT\}/" + re.escape(path) + r"(?![\w./-])", text) is not None
@@ -70,15 +75,15 @@ def main():
                 print(f"Update marker names a policy no inventory entry declares: {path}: {name}")
                 fail = 1
 
-    paths = {harbor_path(e) for e in inventory}
+    charts = {harbor_path(e) for e in inventory if is_chart(e)}
     for entry in inventory:
         gitops = entry.get("gitops", {})
         if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
-            print(f"gitops must hold exactly one of policy, pulledBy: {harbor_path(entry)}")
+            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {harbor_path(entry)}")
             fail = 1
             continue
-        if "pulledBy" in gitops and gitops["pulledBy"] not in paths:
-            print(f"pulledBy names no inventory entry: {harbor_path(entry)}: {gitops['pulledBy']}")
+        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {harbor_path(entry)}:
+            print(f"Entry's pulledBy names no other chart entry: {harbor_path(entry)}: {gitops['pulledBy']}")
             fail = 1
         if "policy" in gitops and gitops["policy"] not in marked:
             print(f"Automated entry has no update marker: {harbor_path(entry)} (policy {gitops['policy']})")

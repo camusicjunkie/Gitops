@@ -65,7 +65,7 @@ PULLED_BY = """\
       pulledBy: {target}
 """
 
-PASS ="Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest."
+PASS = "Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest."
 
 
 class ValidateInventory(unittest.TestCase):
@@ -151,8 +151,28 @@ class ValidateInventory(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["pulledBy names no inventory entry: "
+        self.assertEqual(lines, ["Entry's pulledBy names no other chart entry: "
                                  "headlamp/headlamp: headlamp/charts/headlamp-old"])
+        self.assertEqual(code, 1)
+
+    def test_pulled_by_naming_an_image_entry_fails(self):
+        # stigman/mysql8 is an inventory entry, but an image: it pulls nothing.
+        self.write_repo(inventory=INVENTORY + PULLED_BY.format(target="stigman/mysql8"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Entry's pulledBy names no other chart entry: headlamp/headlamp: stigman/mysql8"])
+        self.assertEqual(code, 1)
+
+    def test_pulled_by_naming_its_own_entry_fails(self):
+        # A chart entry under artifacts, found by its charts folder, that names itself.
+        self.write_repo(inventory=INVENTORY + PULLED_BY.format(target="headlamp/charts/plugins")
+                        .replace("headlamp/headlamp", "headlamp/charts/plugins"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Entry's pulledBy names no other chart entry: "
+                                 "headlamp/charts/plugins: headlamp/charts/plugins"])
         self.assertEqual(code, 1)
 
     def test_gitops_without_exactly_one_known_key_fails(self):
@@ -161,7 +181,7 @@ class ValidateInventory(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["gitops must hold exactly one of policy, pulledBy: headlamp/headlamp"])
+        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy: headlamp/headlamp"])
         self.assertEqual(code, 1)
 
 

@@ -34,7 +34,7 @@ def main():
     root = repo.parse_root(__doc__)
     fail = 0
     for path, is_dir in repo.walk(root, skip=repo.SKIP_DIRS):
-        if not is_dir and "/" not in path:
+        if not is_dir and "/" not in path:  # Root files follow their own names.
             continue
         name = path.rsplit("/", 1)[-1]
         if name != name.lower():

@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Fail when the Mirror inventory and the manifests disagree (ADR 0004).
+
+Every entry in bootstrap/mirror/platform.yaml, under charts and artifacts, is used one way:
+- gitops: {policy: <name>}: image automation tracks it under that ImagePolicy;
+- gitops: {pulledBy: <harbor path>}: a chart's defaults pull it, through a registry
+  override, and the chart's own entry has that Harbor path;
+- no gitops key: its Harbor path is written literally in a manifest.
+An entry's Harbor path is its destination without any oci:// scheme and without the
+${HARBOR_HOST}/${HARBOR_PROJECT}/ prefix; a chart's name is appended to it.
+Usage: python scripts/validate-inventory [--root <folder>], or scripts/validate-inventory on
+Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder, or
+the repo at --root.
+"""
+import os
+import re
+import sys
+
+import repo
+
+INVENTORY = "bootstrap/mirror/platform.yaml"
+# An image automation setter: {"$imagepolicy": "<namespace>:<policy>[:tag|:name]"}.
+MARKER = re.compile(r'\{\s*"\$imagepolicy"\s*:\s*"[^":]+:([^":]+)(?::[^"]*)?"\s*\}')
+
+
+def entries(inventory):
+    """Yield every inventory entry under charts and artifacts."""
+    for doc in inventory:
+        if isinstance(doc, dict):
+            yield from doc.get("charts") or []
+            yield from doc.get("artifacts") or []
+
+
+def harbor_path(entry):
+    """The entry's path inside the Harbor project; a chart's name is appended to its destination."""
+    path = re.sub(r"^oci://", "", entry.get("destination", ""))
+    path = path.removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
+    if "name" in entry:
+        path += "/" + entry["name"]
+    return path
+
+
+def written(path, text):
+    """Whether text names the Harbor path in full, so kyverno/kyverno does not match kyverno/kyverno-cli."""
+    return re.search(r"\$\{HARBOR_PROJECT\}/" + re.escape(path) + r"(?![\w./-])", text) is not None
+
+
+def read(root, path):
+    with open(os.path.join(root, path), encoding="utf-8") as f:
+        return f.read()
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    inventory = repo.load_all(root, INVENTORY)
+    if not inventory:
+        return 1
+    inventory = list(entries(inventory))
+    policies = {e["gitops"].get("policy") for e in inventory if isinstance(e.get("gitops"), dict)} - {None}
+
+    fail = 0
+    marked = set()
+    # bootstrap/ holds the inventory itself and hand-applied manifests, not what Flux deploys.
+    manifests = {path: read(root, path) for path in repo.yaml_files(root, skip=repo.SKIP_DIRS)}
+    for path, text in manifests.items():
+        # dict.fromkeys drops repeats, so a file reports each bad name once.
+        for name in dict.fromkeys(MARKER.findall(text)):
+            marked.add(name)
+            if name not in policies:
+                print(f"Update marker names a policy no inventory entry declares: {path}: {name}")
+                fail = 1
+
+    paths = {harbor_path(e) for e in inventory}
+    for entry in inventory:
+        gitops = entry.get("gitops", {})
+        if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
+            print(f"gitops must hold exactly one of policy, pulledBy: {harbor_path(entry)}")
+            fail = 1
+            continue
+        if "pulledBy" in gitops and gitops["pulledBy"] not in paths:
+            print(f"pulledBy names no inventory entry: {harbor_path(entry)}: {gitops['pulledBy']}")
+            fail = 1
+        if "policy" in gitops and gitops["policy"] not in marked:
+            print(f"Automated entry has no update marker: {harbor_path(entry)} (policy {gitops['policy']})")
+            fail = 1
+        if not gitops and not any(written(harbor_path(entry), text) for text in manifests.values()):
+            print(f"Entry is not automated, pulled by a chart, or written in a manifest: {harbor_path(entry)}")
+            fail = 1
+    if not fail:
+        print("Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

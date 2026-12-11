@@ -88,6 +88,12 @@ validate-names:
   script:
     - scripts/validate-names
 
+# Mirror inventory entries are automated, pulled by a chart, or written in a manifest (ADR 0004).
+validate-inventory:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-inventory
+
 # Fixture tests for the scripts: each builds small repos and runs a script with --root.
 test-scripts:
   extends: .validate-scripts

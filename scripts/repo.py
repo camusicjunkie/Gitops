@@ -23,15 +23,24 @@ def parse_root(description):
     return os.path.abspath(parser.parse_args().root)
 
 
-def yaml_files(root, skip=()):
-    """Yield every YAML file outside dot folders and the top-level skip folders, repo-relative."""
+def walk(root, skip=()):
+    """Yield (path, is_dir) for every folder and file outside dot folders and the top-level
+    skip folders, repo-relative."""
     for dirpath, dirnames, filenames in os.walk(root):
         top = dirpath == root
         dirnames[:] = sorted(d for d in dirnames
                              if not d.startswith(".") and not (top and d in skip))
+        for name in dirnames:
+            yield os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/"), True
         for name in sorted(filenames):
-            if name.endswith((".yaml", ".yml")):
-                yield os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
+            yield os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/"), False
+
+
+def yaml_files(root, skip=()):
+    """Yield every YAML file outside dot folders and the top-level skip folders, repo-relative."""
+    for path, is_dir in walk(root, skip):
+        if not is_dir and path.endswith((".yaml", ".yml")):
+            yield path
 
 
 def report_parse_error(path, error):

@@ -96,20 +96,24 @@ def policy(entry):
     return gitops.get("policy") if isinstance(gitops, dict) else None
 
 
-class Untranslatable(Exception):
-    """An automated entry's selector has no regex or semver to copy into its ImagePolicy."""
+class CannotGenerate(Exception):
+    """The inventory cannot become image automation: a selector with no regex or semver to
+    copy, or two entries under one policy name."""
 
 
 def version_filter(entry):
     """Return (pattern, extract, range) for the entry's ImagePolicy, copied from its selector."""
     selector = entry.get("selector") or {}
-    if isinstance(selector.get("regex"), dict) and selector["regex"].get("pattern"):
-        return selector["regex"]["pattern"], selector["regex"].get("extract", ""), EVERY_VERSION
-    # A chart under charts names its versions with version, not a selector.
-    semver = selector.get("semver") or entry.get("version")
-    if semver:
-        return "", "", semver
-    raise Untranslatable(f"Automated entry's selector has no regex or semver to copy into its ImagePolicy: "
+    if "regex" in selector:
+        regex = selector["regex"] if isinstance(selector["regex"], dict) else {}
+        if regex.get("pattern"):
+            return regex["pattern"], regex.get("extract", ""), EVERY_VERSION
+    else:
+        # A chart under charts names its versions with version, not a selector.
+        versions = selector.get("semver") or entry.get("version")
+        if versions:
+            return "", "", versions
+    raise CannotGenerate(f"Automated entry's selector has no regex or semver to copy into its ImagePolicy: "
                          f"{harbor_path(entry)} (policy {policy(entry)})")
 
 
@@ -120,14 +124,18 @@ def quote(value):
 
 def render(inventory):
     """Return the image automation ResourceSet for the parsed inventory documents, and how
-    many entries it tracks. Raise Untranslatable for an entry whose selector cannot be copied."""
+    many entries it tracks. Raise CannotGenerate when the inventory cannot become one."""
     automated = sorted((e for e in entries(inventory) if policy(e)), key=policy)
+    for name in dict.fromkeys(policy(e) for e in automated):
+        paths = [harbor_path(e) for e in automated if policy(e) == name]
+        if len(paths) > 1:
+            raise CannotGenerate(f"Automated entries share a policy name: {name} ({', '.join(paths)})")
     inputs = []
     for entry in automated:
-        pattern, extract, semver = version_filter(entry)
+        pattern, extract, versions = version_filter(entry)
         inputs.append(f"    - name: {quote(policy(entry))}\n"
                       f"      path: {quote(harbor_path(entry))}\n"
                       f"      pattern: {quote(pattern)}\n"
                       f"      extract: {quote(extract)}\n"
-                      f"      range: {quote(semver)}\n")
+                      f"      range: {quote(versions)}\n")
     return HEADER + "".join(inputs) + TEMPLATE, len(automated)

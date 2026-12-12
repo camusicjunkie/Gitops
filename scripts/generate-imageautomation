@@ -27,7 +27,7 @@ def main():
         return 1
     try:
         text, count = inventory.render(docs)
-    except inventory.Untranslatable as e:
+    except inventory.CannotGenerate as e:
         print(e)
         return 1
     path = os.path.join(root, inventory.GENERATED)

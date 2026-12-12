@@ -1,4 +1,4 @@
-"""The repo the validate scripts check: its root, its YAML files, and how they load.
+"""The repo the scripts check or write: its root, its YAML files, and how they load.
 
 Each script imports this module directly; it sits beside them, so Python finds it
 without packaging. A script built on it takes --root, so tests can point it at a fixture repo.

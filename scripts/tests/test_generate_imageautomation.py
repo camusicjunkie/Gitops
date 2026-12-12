@@ -218,6 +218,28 @@ class GenerateImageAutomation(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(os.path.exists(os.path.join(self.root, GENERATED)))
 
+    def test_regex_without_pattern_fails_rather_than_falling_back(self):
+        # A regex is what the entry mirrors by, so the semver beside it must not stand in for it.
+        self.write_inventory(CERT_MANAGER.replace("pattern: '^(?P<version>1\\.21\\.[0-9]+)$'\n        ", "")
+                             .replace("sortBy: semver", 'semver: ">=1.21.0 <1.22.0"'))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Automated entry's selector has no regex or semver to copy into its "
+                                 "ImagePolicy: cert-manager/charts/cert-manager (policy cert-manager-chart)"])
+        self.assertEqual(code, 1)
+
+    def test_two_entries_sharing_a_policy_name_fail(self):
+        self.write_inventory(CERT_MANAGER, BUSYBOX.replace("policy: busybox", "policy: cert-manager-chart")
+                             .replace("sortBy: alphabetical", 'semver: "*"'))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Automated entries share a policy name: cert-manager-chart "
+                                 "(cert-manager/charts/cert-manager, tools/busybox)"])
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.root, GENERATED)))
+
 
 if __name__ == "__main__":
     unittest.main()

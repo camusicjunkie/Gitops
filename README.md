@@ -136,7 +136,7 @@ These rules cover Kubernetes manifests. Other YAML, such as tool configs (`boots
 
 A folder appears at the second file: a lone object stays beside its siblings (`stigman/app/authorizationpolicy.yaml`). Every folder Kustomize reads has a `kustomization.yaml` listing its files and subfolders, and a comment that applies to the whole folder goes there.
 
-CI enforces the mechanical parts on every pull request; run the same scripts locally with `python scripts/<name>`:
+CI enforces the mechanical parts on every pull request; run the same scripts locally with `python scripts/<name>`. To run them before every commit, enable the repo's [`pre-commit`](file:///d:/Gitops/.githooks/pre-commit) hook once per clone with `git config core.hooksPath .githooks`. It runs `validate-secrets`, `validate-inventory`, `validate-names` and `validate-manifests` (about 7 s).
 - [`scripts/validate-names`](file:///d:/Gitops/scripts/validate-names): lowercase names, `.yaml`, and one manifest per file, with vendored files exempt.
 - [`scripts/validate-manifests`](file:///d:/Gitops/scripts/validate-manifests): every file and subfolder is listed in its folder's `kustomization.yaml`, and every kustomization root renders.
 

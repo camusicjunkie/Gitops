@@ -1,19 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+# The ImageRepositories and ImagePolicies are generated from the Mirror
+# inventory: ../resourcesets/imageautomation.yaml (ADR 0004).
 resources:
   - gitrepository.yaml
   - updates
-  - mysql
-  - configcli
-  - keycloak
-  - certmanager
-  - cnpg
-  - headlamp
-  - istiobase
-  - istiod
-  - istiocni
-  - ztunnel
-  - kyverno
-  - metricsserver
-  - stigman
-  - stigmanager

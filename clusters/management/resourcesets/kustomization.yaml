@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - istio.yaml
   - devcontainer.yaml
+  - imageautomation.yaml

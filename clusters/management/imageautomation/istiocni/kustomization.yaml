@@ -1,8 +1,0 @@
-# istio-cni tracks its chart and its install-cni image apart: dhi.io can lag
-# the image behind the chart, so apps/istio-system/controllers/cni pins each
-# to its own ImagePolicy (istio-cni-chart, istio-cni-image).
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - chart
-  - image

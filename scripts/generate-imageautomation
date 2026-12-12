@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Write the Management cluster's image automation from the Mirror inventory (ADR 0004).
+
+Every entry in bootstrap/mirror/platform.yaml with gitops: {policy: <name>} becomes one input
+of clusters/management/resourcesets/imageautomation.yaml, a ResourceSet that creates an
+ImageRepository and an ImagePolicy of that name. The policy copies the entry's selector:
+- a regex selector becomes filterTags with the same pattern and extract, and a semver range
+  that admits every extracted version;
+- a semver selector, or a chart's version, becomes the semver range;
+- any other selector fails, and nothing is written.
+Inputs are sorted by policy name, so the same inventory always writes the same bytes;
+validate-inventory fails CI when the file differs from what this would write.
+Usage: python scripts/generate-imageautomation [--root <folder>], or
+scripts/generate-imageautomation on Linux through the shebang. Needs python3 and PyYAML.
+"""
+import os
+import sys
+
+import inventory
+import repo
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    docs = repo.load_all(root, inventory.INVENTORY)
+    if not docs:
+        return 1
+    try:
+        text, count = inventory.render(docs)
+    except inventory.Untranslatable as e:
+        print(e)
+        return 1
+    path = os.path.join(root, inventory.GENERATED)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # newline="" keeps \n on Windows, so the file is the same bytes on every system.
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    print(f"Wrote {inventory.GENERATED}: {count} automated {'entry' if count == 1 else 'entries'}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

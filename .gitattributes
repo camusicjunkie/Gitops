@@ -1,2 +1,4 @@
 # Scripts run on Linux CI through their shebang, so keep them LF on Windows checkouts too.
 scripts/* text eol=lf
+# validate-inventory compares this file byte for byte with what scripts/generate-imageautomation writes (LF).
+clusters/management/resourcesets/imageautomation.yaml text eol=lf

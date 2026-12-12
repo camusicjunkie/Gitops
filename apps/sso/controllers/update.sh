@@ -4,6 +4,8 @@
 # Review the resulting git diff before committing — that is the point of
 # vendoring (you see exactly what upstream changed before it reaches the
 # cluster). Local files (kustomization.yaml files, operator/deployment.yaml) are NOT touched.
+# Run it when the Keycloak server's minor line moves (its pattern in
+# bootstrap/mirror/platform.yaml), with the same tag as the operator pin there.
 
 # Strict mode: exit on error (-e), error on unset variables (-u), fail on pipeline errors (pipefail).
 set -euo pipefail

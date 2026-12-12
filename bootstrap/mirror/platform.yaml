@@ -25,7 +25,10 @@
 #                                    entry's Harbor path (below the project,
 #                                    with a chart's name appended);
 #     no gitops key                  a manifest writes its Harbor path.
-#   scripts/validate-inventory fails CI when these disagree with the manifests.
+#   scripts/generate-imageautomation turns the policy entries into
+#   clusters/management/resourcesets/imageautomation.yaml; run it after changing
+#   one. scripts/validate-inventory fails CI when these disagree with the
+#   manifests or the generated file.
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
 kind: Config
 
@@ -239,6 +242,8 @@ artifacts:
     selector:
       semver: ">=1.32.0 <1.33.0"
       limit: 3
+  # Tracked apart from its chart: dhi.io can lag the install-cni image behind
+  # the chart, so apps/istio-system/controllers/cni pins each to its own policy.
   - source: dhi.io/istio-install-cni
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/istio/cni
     gitops:
@@ -285,9 +290,9 @@ artifacts:
       limit: 3
 
   # apps/sso
-  # The Keycloak server stays on the operator's minor line: this pattern, the
-  # operator pin below, the keycloak ImagePolicy range, and the operator and
-  # CRDs vendored by apps/sso/controllers/update.sh move together.
+  # The Keycloak server stays on the operator's minor line. This pattern is the
+  # keycloak ImagePolicy's range too; when it moves, move the operator pin below
+  # and re-vendor the operator and CRDs with apps/sso/controllers/update.sh.
   - source: dhi.io/keycloak
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak
     gitops:

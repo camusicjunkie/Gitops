@@ -6,7 +6,10 @@ import tempfile
 import textwrap
 import unittest
 
-SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "validate-inventory")
+SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(SCRIPTS, "validate-inventory")
+GENERATOR = os.path.join(SCRIPTS, "generate-imageautomation")
+GENERATED = "clusters/management/resourcesets/imageautomation.yaml"
 
 INVENTORY = """
 apiVersion: mirror.plugin.fluxcd.io/v1beta1
@@ -81,9 +84,11 @@ class ValidateInventory(unittest.TestCase):
             f.write(textwrap.dedent(text).lstrip())
 
     def write_repo(self, inventory=INVENTORY, ocirepository=OCIREPOSITORY, deployment=DEPLOYMENT):
+        """Write the fixture repo, with the image automation the generator writes for it."""
         self.write("bootstrap/mirror/platform.yaml", inventory)
         self.write("apps/headlamp/ocirepository.yaml", ocirepository)
         self.write("apps/stigman/deployment.yaml", deployment)
+        subprocess.run([sys.executable, GENERATOR, "--root", self.root], capture_output=True, check=True)
 
     def run_script(self):
         result = subprocess.run([sys.executable, SCRIPT, "--root", self.root],
@@ -182,6 +187,40 @@ class ValidateInventory(unittest.TestCase):
         code, lines = self.run_script()
 
         self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy: headlamp/headlamp"])
+        self.assertEqual(code, 1)
+
+    def test_generated_file_edited_by_hand_fails(self):
+        self.write_repo()
+        path = os.path.join(self.root, GENERATED)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("range: '=0.46.0'", "range: '*'"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Generated file differs from the Mirror inventory; run "
+                                 f"python scripts/generate-imageautomation: {GENERATED}"])
+        self.assertEqual(code, 1)
+
+    def test_inventory_changed_without_regenerating_fails(self):
+        self.write_repo()
+        self.write("bootstrap/mirror/platform.yaml", INVENTORY.replace('"=0.46.0"', '"=0.47.0"'))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Generated file differs from the Mirror inventory; run "
+                                 f"python scripts/generate-imageautomation: {GENERATED}"])
+        self.assertEqual(code, 1)
+
+    def test_selector_the_generator_cannot_copy_fails(self):
+        self.write_repo()
+        self.write("bootstrap/mirror/platform.yaml", INVENTORY.replace('    version: "=0.46.0"\n', ""))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Automated entry's selector has no regex or semver to copy into its "
+                                 "ImagePolicy: headlamp/charts/headlamp (policy headlamp-chart)"])
         self.assertEqual(code, 1)
 
 

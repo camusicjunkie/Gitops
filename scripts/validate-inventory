@@ -8,6 +8,8 @@ Every entry in bootstrap/mirror/platform.yaml, under charts and artifacts, is us
 - no gitops key: its Harbor path is written literally in a manifest.
 An entry's Harbor path is its destination without any oci:// scheme and without the
 ${HARBOR_HOST}/${HARBOR_PROJECT}/ prefix; a chart's name is appended to it.
+It also fails when clusters/management/resourcesets/imageautomation.yaml is not what
+scripts/generate-imageautomation would write from the inventory now.
 Usage: python scripts/validate-inventory [--root <folder>], or scripts/validate-inventory on
 Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder, or
 the repo at --root.
@@ -16,33 +18,11 @@ import os
 import re
 import sys
 
+import inventory
 import repo
 
-INVENTORY = "bootstrap/mirror/platform.yaml"
 # An image automation setter: {"$imagepolicy": "<namespace>:<policy>[:tag|:name]"}.
 MARKER = re.compile(r'\{\s*"\$imagepolicy"\s*:\s*"[^":]+:([^":]+)(?::[^"]*)?"\s*\}')
-
-
-def entries(inventory):
-    """Yield every inventory entry under charts and artifacts."""
-    for doc in inventory:
-        if isinstance(doc, dict):
-            yield from doc.get("charts") or []
-            yield from doc.get("artifacts") or []
-
-
-def harbor_path(entry):
-    """The entry's path inside the Harbor project; a chart's name is appended to its destination."""
-    path = re.sub(r"^oci://", "", entry.get("destination", ""))
-    path = path.removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
-    if "name" in entry:
-        path += "/" + entry["name"]
-    return path
-
-
-def is_chart(entry):
-    """Whether the entry is a Helm chart: listed under charts, or mirrored into a charts folder."""
-    return "name" in entry or "charts" in harbor_path(entry).split("/")
 
 
 def written(path, text):
@@ -55,13 +35,31 @@ def read(root, path):
         return f.read()
 
 
+def generated_matches(root, docs):
+    """Whether the image automation file holds what the generator would write now; print why not."""
+    try:
+        expected, _ = inventory.render(docs)
+    except inventory.Untranslatable as e:
+        print(e)
+        return False
+    path = os.path.join(root, inventory.GENERATED)
+    # newline="" reads the bytes the generator wrote, so CRLF from a checkout also counts as stale.
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            if f.read() == expected:
+                return True
+    print(f"Generated file differs from the Mirror inventory; run python scripts/generate-imageautomation: "
+          f"{inventory.GENERATED}")
+    return False
+
+
 def main():
     root = repo.parse_root(__doc__)
-    inventory = repo.load_all(root, INVENTORY)
-    if not inventory:
+    docs = repo.load_all(root, inventory.INVENTORY)
+    if not docs:
         return 1
-    inventory = list(entries(inventory))
-    policies = {e["gitops"].get("policy") for e in inventory if isinstance(e.get("gitops"), dict)} - {None}
+    entries = list(inventory.entries(docs))
+    policies = {inventory.policy(e) for e in entries} - {None}
 
     fail = 0
     marked = set()
@@ -75,22 +73,26 @@ def main():
                 print(f"Update marker names a policy no inventory entry declares: {path}: {name}")
                 fail = 1
 
-    charts = {harbor_path(e) for e in inventory if is_chart(e)}
-    for entry in inventory:
+    charts = {inventory.harbor_path(e) for e in entries if inventory.is_chart(e)}
+    for entry in entries:
+        where = inventory.harbor_path(entry)
         gitops = entry.get("gitops", {})
         if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
-            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {harbor_path(entry)}")
+            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {where}")
             fail = 1
             continue
-        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {harbor_path(entry)}:
-            print(f"Entry's pulledBy names no other chart entry: {harbor_path(entry)}: {gitops['pulledBy']}")
+        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {where}:
+            print(f"Entry's pulledBy names no other chart entry: {where}: {gitops['pulledBy']}")
             fail = 1
         if "policy" in gitops and gitops["policy"] not in marked:
-            print(f"Automated entry has no update marker: {harbor_path(entry)} (policy {gitops['policy']})")
+            print(f"Automated entry has no update marker: {where} (policy {gitops['policy']})")
             fail = 1
-        if not gitops and not any(written(harbor_path(entry), text) for text in manifests.values()):
-            print(f"Entry is not automated, pulled by a chart, or written in a manifest: {harbor_path(entry)}")
+        if not gitops and not any(written(where, text) for text in manifests.values()):
+            print(f"Entry is not automated, pulled by a chart, or written in a manifest: {where}")
             fail = 1
+
+    if not generated_matches(root, docs):
+        fail = 1
     if not fail:
         print("Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest.")
     return fail

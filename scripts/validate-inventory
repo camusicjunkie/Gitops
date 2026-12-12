@@ -39,7 +39,7 @@ def generated_matches(root, docs):
     """Whether the image automation file holds what the generator would write now; print why not."""
     try:
         expected, _ = inventory.render(docs)
-    except inventory.Untranslatable as e:
+    except inventory.CannotGenerate as e:
         print(e)
         return False
     path = os.path.join(root, inventory.GENERATED)
@@ -75,20 +75,20 @@ def main():
 
     charts = {inventory.harbor_path(e) for e in entries if inventory.is_chart(e)}
     for entry in entries:
-        where = inventory.harbor_path(entry)
+        harbor = inventory.harbor_path(entry)
         gitops = entry.get("gitops", {})
         if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
-            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {where}")
+            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {harbor}")
             fail = 1
             continue
-        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {where}:
-            print(f"Entry's pulledBy names no other chart entry: {where}: {gitops['pulledBy']}")
+        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {harbor}:
+            print(f"Entry's pulledBy names no other chart entry: {harbor}: {gitops['pulledBy']}")
             fail = 1
         if "policy" in gitops and gitops["policy"] not in marked:
-            print(f"Automated entry has no update marker: {where} (policy {gitops['policy']})")
+            print(f"Automated entry has no update marker: {harbor} (policy {gitops['policy']})")
             fail = 1
-        if not gitops and not any(written(where, text) for text in manifests.values()):
-            print(f"Entry is not automated, pulled by a chart, or written in a manifest: {where}")
+        if not gitops and not any(written(harbor, text) for text in manifests.values()):
+            print(f"Entry is not automated, pulled by a chart, or written in a manifest: {harbor}")
             fail = 1
 
     if not generated_matches(root, docs):

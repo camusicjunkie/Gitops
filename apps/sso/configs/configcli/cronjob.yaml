@@ -1,7 +1,7 @@
 ---
 # keycloak-config-cli — idempotently reconciles the midworld realm CONFIG from Git
 # via the Keycloak admin API. Replaces the create-only KeycloakRealmImport (which
-# cannot add the gitlab/flux-web clients to an already-existing realm).
+# cannot add the flux-web/headlamp clients to an already-existing realm).
 #
 # Runs as a CronJob (re-reconciles on a schedule), once on apply and on every
 # realm change via job.yaml (which copies this pod template), and ad-hoc:
@@ -9,13 +9,13 @@
 #
 # remote-state ON (default, per upstream docs) => purges ONLY resources config-cli
 # manages. Users, group MEMBERSHIPS, and passwords are NOT in the config => left
-# untouched (config vs data boundary; see reference-keycloak-config-management).
+# untouched (the config vs data boundary).
 #
 # IMPORTANT: keycloak-config-cli treats each imported file's `clients:` list as the
 # complete desired client list for that call -- this is true regardless of the
 # remote-state setting. Splitting clients across multiple files (previously
 # 15-stigman/30-flux-web/50-gitlab) caused each subsequent file to delete the
-# previous file's client. All app clients now live in one file (15-clients.yaml)
+# previous file's client. All app clients now live in one file (realm/clients.yaml)
 # for this reason. See https://adorsys.github.io/keycloak-config-cli/config/partial-imports/
 # ("Last import wins. Client state depends on import order.") Do not re-split
 # clients across files without re-reading that doc.
@@ -41,8 +41,9 @@ spec:
             - name: keycloak-config-cli
               # Verified against quay.io/adorsys/keycloak-config-cli tags at
               # activation: 6.5.1-26.0.0 (the previous placeholder) doesn't exist.
-              # 6.5.1-26.5.5 is the closest available patch to the running
-              # Keycloak (26.6.3). Bump deliberately alongside future KC upgrades.
+              # 6.5.1-26.5.5 was the closest available patch to the Keycloak then
+              # running (26.6.3); Keycloak is now 26.8.x (Mirror inventory). Bump
+              # deliberately alongside future KC upgrades.
               image: ${HARBOR_HOST}/${HARBOR_PROJECT}/sso/keycloak-config-cli:6.5.1-26.5.5 # {"$imagepolicy": "flux-system:keycloak-config-cli:tag"}
               env:
                 - name: KEYCLOAK_URL
@@ -60,7 +61,7 @@ spec:
                 - name: KEYCLOAK_CLIENTID
                   value: admin-cli
                 # Secret for the `headlamp` confidential client, substituted into
-                # realm-config/15-clients.yaml as $(HEADLAMP_CLIENT_SECRET).
+                # realm/clients.yaml as $(HEADLAMP_CLIENT_SECRET).
                 # Sourced from the SOPS secret headlamp-client-secret (sso ns);
                 # the same plaintext is in headlamp-oidc (headlamp ns).
                 - name: HEADLAMP_CLIENT_SECRET

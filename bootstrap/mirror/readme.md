@@ -23,7 +23,7 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
 3. **`cosign`** v2 (verifies the dhi.io signatures).
 4. **Environment variables** (provided automatically in GitLab CI when the Harbor integration is enabled, or exported manually on a jump host):
    * `HARBOR_HOST` (e.g. `harbor.example.local`)
-   * `HARBOR_PROJECT` (e.g. `gitops`)
+   * `HARBOR_PROJECT` (e.g. `platform`, `bootstrap/vks`'s default)
    * `HARBOR_USERNAME` / `HARBOR_PASSWORD` (robot or user with push access to `${HARBOR_PROJECT}`)
    * Upstream pull credentials referenced in `hosts.yaml` (if pulling from authenticated registries): `DHI_USER` / `DHI_TOKEN`
 

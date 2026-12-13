@@ -1,121 +1,80 @@
-# keycloak-config-cli — declarative `midworld` realm config
+# keycloak-config-cli: declarative `midworld` realm config
 
-Replaces the **create-only** `KeycloakRealmImport` with **keycloak-config-cli**, which
-idempotently reconciles the realm *config* from Git via the Keycloak admin API. This is
-the prerequisite that lets the GitLab **confidential `gitlab` client** (and the
-currently-imperative flux-web client / groups scope / flux-admins group) be managed
-declaratively. Activated 2026-08-13 — see "Activation / migration steps" below for
-what's done vs still pending (dropping the old KeycloakRealmImport).
-
-Background + the decision: `../../docs/adr` and the memory
-`reference-keycloak-config-management` (config vs data boundary; DROP the import CR).
+[keycloak-config-cli](https://github.com/adorsys/keycloak-config-cli) reconciles the
+`midworld` realm's *config* from Git through the Keycloak admin API. It replaced the
+create-only `KeycloakRealmImport`, which cannot add clients to a realm that already exists.
 
 ## Files
 
 ```
-cronjob.yaml                 CronJob that runs config-cli every 30 min (+ ad-hoc Jobs)
-job.yaml                     Job that runs it once on apply and on every realm change
-admin-secret-sealed.yaml     admin creds for the admin API (placeholder — SEAL)
-kustomization.yaml           builds the realm ConfigMap from realm-config/*
-realm-config/
-  10-midworld-base.json          <- FROZEN realm: settings + scopes + built-in clients only
-  15-stigman-client.yaml         stigman public client (STIG Manager SSO)
-  20-groups-scope.yaml           groups client scope + group-membership mapper
-  30-flux-web-client.yaml        flux-web confidential client (Flux UI SSO)
-  40-flux-admins-group.yaml      flux-admins group (membership stays out of Git)
-  50-gitlab-client.yaml          gitlab confidential client (GitLab SSO)
+cronjob.yaml          CronJob that runs config-cli every 30 min (and ad hoc)
+job.yaml              Job that runs it once on apply and on every realm change
+kustomization.yaml    builds the realm ConfigMap from realm/*, copies the CronJob's pod template into the Job
+realm/
+  realm.yaml          the realm itself (name, enabled)
+  clientscopes.yaml   stig-manager:* scopes and the groups scope with its group-membership mapper
+  clients.yaml        every app client: stigman, flux-web, headlamp
+  roles.yaml          realm and client roles
+  scopemappings.yaml  scope mappings, including stigman's stig-manager:* scopes
+  groups.yaml         every group: flux-admins, headlamp-admins
+secrets/              SOPS-encrypted Secrets the CronJob reads
+  admin.yaml          keycloak-config-cli-admin: admin API credentials
+  fluxweb.yaml        flux-web-client-secret
+  headlamp.yaml       headlamp-client-secret
 ```
 
-The `20`–`50` fragments were **recovered from the live realm** (UUIDs stripped,
-references by name). They make declarative what was created imperatively, plus the new
-`gitlab` client.
+`kustomization.yaml` mounts the realm files into the pod as one ConfigMap,
+`midworld-realm-config`, under keys with numeric prefixes (`10realm.yaml`,
+`12clientscopes.yaml`, ...). config-cli imports `/config/*.yaml` in that order, so the realm
+exists before anything is added to it. A new realm file needs a key in that list.
 
-## Mental model (read this first)
+## Mental model
 
-**You edit a config file in Git; config-cli makes Keycloak match it.** It reconciles
-(adds/updates what's described, doesn't wipe the realm). With
-`IMPORT_REMOTESTATE_ENABLED=true` it purges **only resources config-cli manages** — so
-**users, group memberships, and passwords (DATA) are left untouched** because they are
-not in the config files. Config in Git; data stays live.
+**You edit a file in Git; config-cli makes Keycloak match it.** It adds and updates what
+the files describe and does not wipe the realm. With `IMPORT_REMOTESTATE_ENABLED=true` it
+purges **only resources config-cli manages**, so users, group memberships and passwords
+(data) are left alone because they are not in the files. Config in Git; data stays live.
 
-## Workflow — adding/changing realm config (so you NEVER hand-edit the big file)
+**One file per resource type.** config-cli treats each file's list of a type (`clients:`,
+`groups:`, ...) as the complete desired set for that type. A second file declaring
+`clients:` would delete the first file's clients on its import, and the two would
+flip-flop on every run. Every client goes in `realm/clients.yaml` and every group in
+`realm/groups.yaml` (see the headers of those files and
+[partial imports](https://adorsys.github.io/keycloak-config-cli/config/partial-imports/)).
 
-The base realm file (`10-midworld-base.json`) is **FROZEN — do not hand-edit it.** It was
-extracted from the existing `KeycloakRealmImport` (`spec.realm`, no users), then the
-`stigman` client was lifted OUT into its own fragment (`15-`). The base now holds only the
-realm settings, the 23 clientScopes (incl. `stig-manager:*`, referenced by name from the
-stigman fragment), and Keycloak's 6 built-in clients. **Every app client and every
-addition is a fragment** (`15-`, `30-`, `50-` clients; `20-` scope; `40-` group), never an
-edit to the base. Which fragment path depends on the change:
+## Adding or changing realm config
 
-1. **Client using only built-in scopes** (e.g. `gitlab`): write a small client fragment
-   that lists `defaultClientScopes` BY NAME (`openid`, `profile`, `email`). Done. (See
-   `50-gitlab-client.yaml`.)
+1. **Reference other objects by name**, never by UUID, and keep sub-objects (such as
+   protocol mappers) nested inside their parent.
+2. **Anything you can't confidently hand-write** (a fiddly mapper, an IdP, an auth flow):
+   build it in the Keycloak admin UI, partial-export the realm (Realm Settings → Action →
+   Partial export), lift just the new piece into the right file, and strip every `id`,
+   `clientScopeId` and `containerId`. Stale UUIDs from an export are the most common cause
+   of a broken import.
+3. Commit. Flux recreates `job.yaml`'s Job, because the ConfigMap's hash suffix changes its
+   template, and the import runs right away. `sso-configs` waits for that Job, so a failed
+   import shows as `sso-configs` not Ready.
 
-2. **Client needing a custom scope + mapper** (e.g. flux-web + `groups`): two small
-   fragments — a scope fragment with the mapper **nested inside it**
-   (`20-groups-scope.yaml`), and a client fragment that names the scope
-   (`30-flux-web-client.yaml`). All references by name.
+To run it by hand:
 
-3. **Groups / role-mappings** (e.g. `flux-admins`): a small group fragment
-   (`40-flux-admins-group.yaml`). Names only. Membership is data — not here.
+```bash
+kubectl create job -n sso --from=cronjob/keycloak-config-cli kcc-manual
+```
 
-4. **Anything you can't confidently hand-write** (fiddly mapper, IdP, auth flow):
-   - Build it in the **Keycloak admin UI** (it validates + wires IDs for you).
-   - **Partial-export** the realm (Realm Settings → Action → Partial export, or
-     `kcadm get realms/midworld`).
-   - **Lift just the new slice** (the one client/scope) into a fragment file.
-   - **STRIP all `id` / UUID fields** and any `clientScopeId`/`containerId` ID refs —
-     reference by NAME instead. (Stale UUIDs from an export are the #1 cause of broken
-     imports.)
-   - Commit the fragment. config-cli reconciles it.
+## Client secrets
 
-**The rule:** fragments reference other objects **by name** and keep sub-objects
-(mappers) **nested inside** their parent. As long as that holds, fragments stay small and
-safe. Cross-object references by UUID = don't hand-write; use the GUI-export-harvest loop.
+Confidential clients take their secret from an environment variable
+(`IMPORT_VARSUBSTITUTION_ENABLED=true`), never from plaintext in `realm/clients.yaml`. Each
+secret is stored twice, and both copies must hold the same value. Rotate them together:
 
-## Client secrets (important)
+| Client | Set from (`sso` namespace) | Read by the app from |
+| :--- | :--- | :--- |
+| `flux-web` | `secrets/fluxweb.yaml` (`flux-web-client-secret`) as `$(FLUX_WEB_CLIENT_SECRET)` | `shared/resourcesets/secret.yaml` (`flux-web-client`, `flux-system`) |
+| `headlamp` | `secrets/headlamp.yaml` (`headlamp-client-secret`) as `$(HEADLAMP_CLIENT_SECRET)` | `apps/headlamp/controllers/secret.yaml` (`headlamp-oidc`, `headlamp`) |
 
-Confidential clients have secrets. config-cli can set a client's `secret` from the config
-or leave Keycloak's generated one. Keep these consistent with the sealed secrets the apps
-use:
-- **flux-web**: config-cli sets `secret` from `$(FLUX_WEB_CLIENT_SECRET)`, sourced from the
-  SOPS secret `secrets/fluxweb.yaml` (`flux-web-client-secret`, sso ns). The Flux UI reads the
-  same value from `shared/resourcesets/secret.yaml` (`flux-web-client`, flux-system ns).
-  Rotate both together.
-- **gitlab**: must match the GitLab-side `gitlab-oidc` provider secret
-  (`_pending/gitlab/base/gitlab-oidc-secret-sealed.yaml`). Decide one source of truth and
-  seal both sides to it.
-Do NOT put plaintext client secrets in the fragment files committed to Git. If config-cli
-must set a secret, inject it via `IMPORT_VARSUBSTITUTION` from an env var sourced from a
-sealed secret.
+## Image
 
-## Activation / migration steps
-
-1. **Frozen base realm — DONE.** `realm-config/10-midworld-base.json` was extracted from
-   `infrastructure/configs/keycloak/realm-midworld.yaml` (`spec.realm`), validated (6
-   built-in clients, 23 scopes, no users — `stigman` lifted into `15-stigman-client.yaml`),
-   and wired into `kustomization.yaml`.
-   No action needed unless the live realm has drifted since extraction — if so, re-export
-   and replace it. (Optionally re-export from the live realm at activation to capture any
-   base-level drift, but keep flux-web/groups/flux-admins as fragments, not in the base.)
-2. **Seal `keycloak-config-cli-admin`** (see the placeholder for the command).
-3. **Pick a config-cli image** compatible with the running Keycloak (26.6.3): tag
-   `<cli>-<kc>`, e.g. `6.5.1-26.x` — **verify a KC26 build exists** (the 6.5.1 release
-   assets seen at authoring stopped at KC25; confirm before relying on it).
-4. **Move this dir** into `infrastructure/configs/keycloak-config-cli/` and add it to
-   `infrastructure/configs/kustomization.yaml`.
-5. **Run once** (the CronJob, or `kubectl create job -n sso
-   --from=cronjob/keycloak-config-cli kcc-initial`) and check the log: realm intact, the
-   four additions present, **the `admin` user + its memberships UNTOUCHED**, Flux UI SSO +
-   stigman login still work.
-6. **Drop the KeycloakRealmImport**: remove `realm-midworld.yaml` from
-   `infrastructure/configs/keycloak/kustomization.yaml` (and the file) so there's a single
-   source of truth. config-cli now owns the realm.
-
-## Verify items
-- KC26-compatible config-cli image tag exists.
-- config-cli multi-file merge applies all fragments to the one `midworld` realm in one run
-  (order 10→50; base must define the realm before fragments add to it).
-- flux-web / gitlab client secrets stay consistent with their sealed values (no surprise
-  rotation).
+`cronjob.yaml` pins `keycloak-config-cli` at a tag built for the running Keycloak major
+version (`<cli>-<keycloak>`, such as `6.5.1-26.5.5`). Image automation tracks it as
+`keycloak-config-cli` in the Mirror inventory (`bootstrap/mirror/platform.yaml`); bump it
+deliberately alongside Keycloak upgrades.

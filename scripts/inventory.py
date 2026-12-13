@@ -1,9 +1,13 @@
 """The Mirror inventory (ADR 0004): its entries, their Harbor paths, and the image automation
 ResourceSet generated from them.
 
-validate-inventory and generate-imageautomation import it directly, as they import repo.py.
+validate-inventory, generate-imageautomation and dhi-destinations import it directly, as they
+import repo.py.
 """
+import posixpath
 import re
+
+import yaml
 
 INVENTORY = "bootstrap/mirror/platform.yaml"
 GENERATED = "clusters/management/resourcesets/imageautomation.yaml"
@@ -76,13 +80,50 @@ def entries(inventory):
             yield from doc.get("artifacts") or []
 
 
-def harbor_path(entry):
-    """The entry's path inside the Harbor project; a chart's name is appended to its destination."""
+def repository(entry):
+    """The entry's repository in Harbor, unrendered: its destination without any oci:// scheme,
+    with a chart's name appended."""
     path = re.sub(r"^oci://", "", entry.get("destination", ""))
-    path = path.removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
     if "name" in entry:
         path += "/" + entry["name"]
     return path
+
+
+def harbor_path(entry):
+    """The entry's path inside the Harbor project."""
+    return repository(entry).removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
+
+
+def dhi_repositories(inventory):
+    """The Harbor repository of every entry copied from dhi.io, unrendered, in inventory order:
+    mirror.sh verifies their signatures against Docker's key."""
+    return [repository(e) for e in entries(inventory)
+            if re.sub(r"^oci://", "", str(e.get("source", ""))).startswith("dhi.io/")]
+
+
+def update_paths(manifests):
+    """The folders image automation writes update markers in: the update.path of every
+    ImageUpdateAutomation among manifests ({repo-relative path: text}), repo-relative.
+    A file that does not parse is skipped; validate-manifests reports it."""
+    paths = set()
+    for text in manifests.values():
+        if "ImageUpdateAutomation" not in text:
+            continue
+        try:
+            docs = list(yaml.safe_load_all(text))
+        except yaml.YAMLError:
+            continue
+        for doc in docs:
+            if isinstance(doc, dict) and doc.get("kind") == "ImageUpdateAutomation":
+                path = ((doc.get("spec") or {}).get("update") or {}).get("path")
+                if isinstance(path, str):
+                    paths.add(posixpath.normpath(path.lstrip("/")))
+    return paths
+
+
+def updated(path, folders):
+    """Whether a repo-relative file lies under one of the folders update_paths returns."""
+    return any(folder == "." or path.startswith(folder + "/") for folder in folders)
 
 
 def is_chart(entry):

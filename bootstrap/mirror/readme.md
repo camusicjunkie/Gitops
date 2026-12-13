@@ -19,8 +19,9 @@ This directory contains the `mirror.plugin.fluxcd.io/v1beta1` configurations and
 
 1. **`flux` CLI** with the `flux-operator` / `mirror` plugin installed.
 2. **`envsubst`** (from `gettext`), **`curl`** and **`jq`**.
-3. **`cosign`** v2 (verifies the dhi.io signatures).
-4. **Environment variables** (provided automatically in GitLab CI when the Harbor integration is enabled, or exported manually on a jump host):
+3. **`python3`** with **PyYAML**: [`scripts/dhi-destinations`](../../scripts/dhi-destinations) lists the dhi.io entries to verify.
+4. **`cosign`** v2 (verifies the dhi.io signatures).
+5. **Environment variables** (provided automatically in GitLab CI when the Harbor integration is enabled, or exported manually on a jump host):
    * `HARBOR_HOST` (e.g. `harbor.example.local`)
    * `HARBOR_PROJECT` (e.g. `platform`, `bootstrap/vks`'s default)
    * `HARBOR_USERNAME` / `HARBOR_PASSWORD` (robot or user with push access to `${HARBOR_PROJECT}`)

@@ -44,18 +44,21 @@ envsubst < "${DIR}/hosts.yaml" > "${TMP_HOSTS}"
 flux mirror login -f "${TMP_HOSTS}"
 printf '%s' "${HARBOR_PASSWORD}" | cosign login "${HARBOR_HOST}" -u "${HARBOR_USERNAME}" --password-stdin
 
-# Verify every tag of every dhi.io artifact in a rendered mirror config against
-# DHI_KEY, in Harbor after the sync. Flux's OCIRepository verify only finds
+# Verify every tag of every dhi.io entry in the Mirror inventory against
+# DHI_KEY, in Harbor after the sync. scripts/dhi-destinations picks the
+# entries, so this needs python3 and PyYAML. Flux's OCIRepository verify only finds
 # legacy .sig tags, and `flux mirror` copies DHI signatures as OCI 1.1
 # referrers, so this is where dhi.io charts and images get verified (#37).
 # DHI chart signatures have no Rekor entry, hence --insecure-ignore-tlog: the
 # key is the trust anchor.
 verify_dhi() {
-  local rendered="$1" dest tags tag out failed=0
-  # The destination line that follows each dhi.io source.
-  for dest in $(awk '{sub(/\r$/, "")}
-                     /^[[:space:]]*- source: dhi\.io\//{dhi=1; next}
-                     dhi && /^[[:space:]]*destination:/{gsub(/"/, "", $2); print $2; dhi=0}' "${rendered}"); do
+  local dests dest tags tag out failed=0
+  # set -e does not apply inside a function called with ||, so check the listing by hand.
+  if ! dests="$(python3 "${DIR}/../../scripts/dhi-destinations" | envsubst)"; then
+    echo "Could not list the Mirror inventory's dhi.io entries: ${dests}" >&2
+    return 1
+  fi
+  for dest in ${dests}; do
     # Skip the sha256-<digest> tags that hold referrers on registries without the referrers API.
     if ! tags="$(curl -fsS -K - "https://${HARBOR_HOST}/v2/${dest#"${HARBOR_HOST}/"}/tags/list" \
                    <<< "user = \"${HARBOR_USERNAME}:${HARBOR_PASSWORD}\"" \
@@ -84,8 +87,8 @@ sync_config() {
   rendered="$(mktemp)"      # Temporary file for the rendered YAML
   envsubst < "${src}" > "${rendered}"
   flux mirror sync "${rendered}" --no-progress
-  verify_dhi "${rendered}" || { rm -f "${rendered}"; exit 1; }
   rm -f "${rendered}"       # Clean up the temporary file immediately
+  verify_dhi || exit 1
 }
 
 # Mirror the Flux distribution: every Flux controller image, the flux-operator

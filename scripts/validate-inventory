@@ -10,6 +10,8 @@ Every entry in bootstrap/mirror/platform.yaml, under charts and artifacts, is us
 - no gitops key: its Harbor path is written literally in a manifest.
 An entry's Harbor path is its destination without any oci:// scheme and without the
 ${HARBOR_HOST}/${HARBOR_PROJECT}/ prefix; a chart's name is appended to it.
+An update marker counts only under an ImageUpdateAutomation's update.path, the folders image
+automation scans; one anywhere else fails, as nothing would ever update it.
 It also fails when clusters/management/resourcesets/imageautomation.yaml is not what
 scripts/generate-imageautomation would write from the inventory now.
 Usage: python scripts/validate-inventory [--root <folder>], or scripts/validate-inventory on
@@ -67,9 +69,14 @@ def main():
     marked = set()
     # bootstrap/ holds the inventory itself and hand-applied manifests, not what Flux deploys.
     manifests = {path: read(root, path) for path in repo.yaml_files(root, skip=repo.SKIP_DIRS)}
+    folders = inventory.update_paths(manifests)
     for path, text in manifests.items():
         # dict.fromkeys drops repeats, so a file reports each bad name once.
         for name in dict.fromkeys(MARKER.findall(text)):
+            if not inventory.updated(path, folders):
+                print(f"Update marker is outside every ImageUpdateAutomation's update.path: {path}: {name}")
+                fail = 1
+                continue
             marked.add(name)
             if name not in policies:
                 print(f"Update marker names a policy no inventory entry declares: {path}: {name}")

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Print the Harbor repository of every Mirror inventory entry copied from dhi.io, one per line.
+
+bootstrap/mirror/mirror.sh verifies each one's signatures against Docker's key after a sync.
+The lines are unrendered, ${HARBOR_HOST}/${HARBOR_PROJECT}/<path>, so pipe them through
+envsubst. A chart's name is appended to its destination.
+Usage: python scripts/dhi-destinations [--root <folder>], or scripts/dhi-destinations on
+Linux through the shebang. Needs python3 and PyYAML.
+"""
+import sys
+
+import inventory
+import repo
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    docs = repo.load_all(root, inventory.INVENTORY)
+    if not docs:
+        return 1
+    for repository in inventory.dhi_repositories(docs):
+        print(repository)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

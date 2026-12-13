@@ -55,7 +55,7 @@ spec:
       range: '>=0.0.0-0'
     - name: 'keycloak-config-cli'
       path: 'sso/keycloak-config-cli'
-      pattern: '^6\.5\.1-26\.5\.5$'
+      pattern: '^6\.6\.0-26\.8\.1$'
       extract: ''
       range: '>=0.0.0-0'
     - name: 'kyverno-chart'

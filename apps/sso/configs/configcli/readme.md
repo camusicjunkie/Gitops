@@ -75,6 +75,6 @@ secret is stored twice, and both copies must hold the same value. Rotate them to
 ## Image
 
 `cronjob.yaml` pins `keycloak-config-cli` at a tag built for the running Keycloak major
-version (`<cli>-<keycloak>`, such as `6.5.1-26.5.5`). Image automation tracks it as
+version (`<cli>-<keycloak>`, such as `6.6.0-26.8.1`). Image automation tracks it as
 `keycloak-config-cli` in the Mirror inventory (`bootstrap/mirror/platform.yaml`); bump it
 deliberately alongside Keycloak upgrades.

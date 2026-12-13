@@ -33,12 +33,12 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
 3. **Two Stages of Components, Then Apps**:
    - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`, `metrics-server`, `headlamp`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
-   - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. Anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component, not an app: ADR 0002 has apps run as ServiceAccounts limited to their own namespace (planned in Gitops#22).
+   - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. Anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component, not an app: ADR 0002 has apps run as ServiceAccounts limited to their own namespace (Gitops#22).
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
    - ResourceSet strategic merge patches inject CRD management (`Create` / `CreateReplace`) and drift detection (`enabled`) into all Helm releases.
 5. **100% `OCIRepository`**: All Helm charts are pulled via `OCIRepository` with `layerSelector` and `chartRef`, ready for mirroring into Harbor.
-6. **Strict File Hygiene**: Strictly 1 resource per file and completely dash-free file names.
+6. **Strict File Hygiene**: One resource per file and lowercase, dash-free file names, checked in CI (see [File and Folder Naming](#file-and-folder-naming) for the exceptions).
 
 ---
 
@@ -50,7 +50,7 @@ Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
 3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN`, `CLUSTER_ISSUER`, `MTLS_MODE`, and `KYVERNO_VALIDATION_ACTION`.
 4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
-5. **Strict Substitution (`StrictPostBuildSubstitutions=true`)** fails reconciliation if any variable is missing. Manifests containing literal `${...}` syntax (such as Keycloak realm JSON or MySQL shell scripts) carry the `kustomize.toolkit.fluxcd.io/substitute: disabled` annotation.
+5. **Strict Substitution (`StrictPostBuildSubstitutions=true`)** fails reconciliation if any variable is missing. A manifest that must keep literal `${...}` text carries the `kustomize.toolkit.fluxcd.io/substitute: disabled` annotation (today only the internal CA Secret, `apps/cert-manager/configs/ca/secret.yaml`). Shell scripts avoid it by writing `$VAR` instead of `${VAR}`, as the MySQL StatefulSet and backup CronJob in `apps/stigman/app/mysql/` do.
 
 ---
 
@@ -58,10 +58,17 @@ Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 
 ```text
 d:/Gitops/
-├── .gitlab-ci.yml                      # OpenTofu bootstrap & smoke-test pipeline
+├── .gitlab-ci.yml                      # Validate checks, plus the OpenTofu bootstrap, verify & smoke-test pipeline
+├── .github/workflows/validate.yaml     # The same validate checks on GitHub pull requests
+├── .githooks/pre-commit                # Opt-in hook running the quick validate checks before each commit
 ├── .sops.yaml                          # SOPS age encryption rules for Kubernetes Secrets
+├── AGENTS.md                           # Instructions for coding agents (CLAUDE.md imports it)
+├── GLOSSARY.md                         # Domain terms (Mirror inventory, Management and Workload cluster)
 ├── docs/
+│   ├── adr/                            # Architecture decision records
+│   ├── agents/                         # Issue tracker, triage labels & domain docs for agents
 │   └── training.md                     # Team training plan, decision rationale & Mermaid diagrams
+├── scripts/                            # validate-*, generate-imageautomation, shared modules & tests/
 ├── bootstrap/                          # Day-0 OpenTofu, mirroring, and Supervisor RBAC
 │   ├── vks/                            # VKS/CAPI OpenTofu bootstrap (HTTP state, Harbor, SOPS, runtime info)
 │   │   ├── main.tf
@@ -105,7 +112,7 @@ d:/Gitops/
     │   ├── controllers/                # CloudNativePG operator
     │   └── configs/                    # empty
     ├── headlamp/
-    │   ├── controllers/                # chart source, secrets/, cluster-admin binding
+    │   ├── controllers/                # chart source, OIDC secret, cluster-admin binding
     │   └── configs/                    # Headlamp UI, internal CA trust, httproute, authorizationpolicies/
     ├── istio-system/
     │   ├── controllers/                # gatewayapi/, base/, istiod/, cni/, ztunnel/
@@ -136,15 +143,15 @@ These rules cover Kubernetes manifests. Other YAML, such as tool configs (`boots
 
 A folder appears at the second file: a lone object stays beside its siblings (`stigman/app/authorizationpolicy.yaml`). Every folder Kustomize reads has a `kustomization.yaml` listing its files and subfolders, and a comment that applies to the whole folder goes there.
 
-CI enforces the mechanical parts on every pull request; run the same scripts locally with `python scripts/<name>`. To run them before every commit, enable the repo's [`pre-commit`](file:///d:/Gitops/.githooks/pre-commit) hook once per clone with `git config core.hooksPath .githooks`. It runs `validate-secrets`, `validate-inventory`, `validate-names` and `validate-manifests` (about 7 s).
-- [`scripts/validate-names`](file:///d:/Gitops/scripts/validate-names): lowercase names, `.yaml`, and one manifest per file, with vendored files exempt.
-- [`scripts/validate-manifests`](file:///d:/Gitops/scripts/validate-manifests): every file and subfolder is listed in its folder's `kustomization.yaml`, and every kustomization root renders.
+CI enforces the mechanical parts on every pull request; run the same scripts locally with `python scripts/<name>`. To run them before every commit, enable the repo's [`pre-commit`](.githooks/pre-commit) hook once per clone with `git config core.hooksPath .githooks`. It runs `validate-secrets`, `validate-inventory`, `validate-names` and `validate-manifests` (about 7 s).
+- [`scripts/validate-names`](scripts/validate-names): lowercase names, `.yaml`, and one manifest per file, with vendored files exempt.
+- [`scripts/validate-manifests`](scripts/validate-manifests): every file and subfolder is listed in its folder's `kustomization.yaml`, and every kustomization root renders.
 
-[`scripts/validate-inventory`](file:///d:/Gitops/scripts/validate-inventory) keeps the Mirror inventory, [`bootstrap/mirror/platform.yaml`](file:///d:/Gitops/bootstrap/mirror/platform.yaml), in step with the manifests (ADR 0004). Each entry's optional `gitops:` key says how it is used: `{policy: <name>}` when image automation tracks it under that ImagePolicy, `{pulledBy: <path>}` when a chart's defaults pull it through a registry override (`<path>` is that chart entry's Harbor path, such as `kyverno/charts/kyverno`), and no key when a manifest writes its `${HARBOR_HOST}/${HARBOR_PROJECT}/<path>`. It fails on an update marker naming a policy no entry declares, an automated entry no marker uses, an entry with no key that no manifest names, a `pulledBy` that names no other chart entry, a `gitops:` without exactly one of the two keys, and an image automation file that is not what the generator would write now. `flux mirror` ignores the key. CI runs it on every pull request; run it locally with `python scripts/validate-inventory`.
+[`scripts/validate-inventory`](scripts/validate-inventory) keeps the Mirror inventory, [`bootstrap/mirror/platform.yaml`](bootstrap/mirror/platform.yaml), in step with the manifests (ADR 0004). Each entry's optional `gitops:` key says how it is used: `{policy: <name>}` when image automation tracks it under that ImagePolicy, `{pulledBy: <path>}` when a chart's defaults pull it through a registry override (`<path>` is that chart entry's Harbor path, such as `kyverno/charts/kyverno`), and no key when a manifest writes its `${HARBOR_HOST}/${HARBOR_PROJECT}/<path>`. It fails on an update marker naming a policy no entry declares, an automated entry no marker uses, an entry with no key that no manifest names, a `pulledBy` that names no other chart entry, a `gitops:` without exactly one of the two keys, and an image automation file that is not what the generator would write now. `flux mirror` ignores the key. CI runs it on every pull request; run it locally with `python scripts/validate-inventory`.
 
-[`scripts/generate-imageautomation`](file:///d:/Gitops/scripts/generate-imageautomation) writes [`clusters/management/resourcesets/imageautomation.yaml`](file:///d:/Gitops/clusters/management/resourcesets/imageautomation.yaml) from the inventory: one ImageRepository and one ImagePolicy, named after `policy`, for every entry with `gitops: {policy: <name>}`. Each policy copies its entry's selector, so a version range is written only in the inventory. A regex selector becomes `filterTags` with the same pattern and extract, ranked by a semver range that admits every extracted version (`>=0.0.0-0`); a semver selector, or a chart's `version`, becomes the semver range; any other selector fails. Do not edit the file: change the inventory and run `python scripts/generate-imageautomation`.
+[`scripts/generate-imageautomation`](scripts/generate-imageautomation) writes [`clusters/management/resourcesets/imageautomation.yaml`](clusters/management/resourcesets/imageautomation.yaml) from the inventory: one ImageRepository and one ImagePolicy, named after `policy`, for every entry with `gitops: {policy: <name>}`. Each policy copies its entry's selector, so a version range is written only in the inventory. A regex selector becomes `filterTags` with the same pattern and extract, ranked by a semver range that admits every extracted version (`>=0.0.0-0`); a semver selector, or a chart's `version`, becomes the semver range; any other selector fails. Do not edit the file: change the inventory and run `python scripts/generate-imageautomation`.
 
-The scripts share [`scripts/repo.py`](file:///d:/Gitops/scripts/repo.py), which finds the repo root, walks its folders and YAML files and reports parse errors on one line. A script built on it, so far `validate-secrets`, `validate-inventory`, `validate-names`, `validate-manifests` and `generate-imageautomation`, takes `--root <folder>` to work on another folder instead of this repo. `validate-inventory` and `generate-imageautomation` also share [`scripts/inventory.py`](file:///d:/Gitops/scripts/inventory.py), which reads the Mirror inventory's entries and their Harbor paths and renders the image automation file, so the check compares against exactly what the generator writes. Its fixture tests in [`scripts/tests/`](file:///d:/Gitops/scripts/tests/) build small repos in temporary folders and run the script against them; CI runs them next to the checks, and locally with `python -m unittest discover -s scripts/tests`. They need only Python and PyYAML, except the `validate-manifests` tests, which also need `kubectl` and are skipped without it.
+The scripts share [`scripts/repo.py`](scripts/repo.py), which finds the repo root, walks its folders and YAML files and reports parse errors on one line. A script built on it, so far `validate-secrets`, `validate-inventory`, `validate-names`, `validate-manifests` and `generate-imageautomation`, takes `--root <folder>` to work on another folder instead of this repo. `validate-inventory` and `generate-imageautomation` also share [`scripts/inventory.py`](scripts/inventory.py), which reads the Mirror inventory's entries and their Harbor paths and renders the image automation file, so the check compares against exactly what the generator writes. Its fixture tests in [`scripts/tests/`](scripts/tests/) build small repos in temporary folders and run the script against them; CI runs them next to the checks, and locally with `python -m unittest discover -s scripts/tests`. They need only Python and PyYAML, except the `validate-manifests` tests, which also need `kubectl` and are skipped without it.
 
 ---
 
@@ -176,12 +183,12 @@ To onboard a new application `my-service`:
 
 ## Bootstrap Pipeline & Operating Procedures
 
-[`.gitlab-ci.yml`](file:///d:/Gitops/.gitlab-ci.yml) runs in two modes:
+[`.gitlab-ci.yml`](.gitlab-ci.yml) runs in two modes:
 
 | Trigger | Stages | Purpose |
 | :--- | :--- | :--- |
-| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, and the `scripts/validate-*` checks, which [`.github/workflows/validate.yaml`](file:///d:/Gitops/.github/workflows/validate.yaml) also runs on every GitHub pull request |
-| Manual run with `CLUSTER=<name>` | `plan` → `apply` → `smoke-test` | Waits for CAPI `Cluster` readiness, fetches kubeconfig, bootstraps Flux, and tests apps via `curl --resolve` |
+| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, the `scripts/validate-*` checks and the script tests (`test-scripts`), which [`.github/workflows/validate.yaml`](.github/workflows/validate.yaml) also runs on every GitHub pull request |
+| Run with `CLUSTER=<name>` | `plan` → `apply` → `verify` | Waits for CAPI `Cluster` readiness, fetches kubeconfig, and bootstraps Flux. `apply` waits for a manual start on `production` and `management` clusters. `verify-flux` waits for the `FluxInstance` and every Kustomization to be Ready; on workload clusters `smoke-test` then tests apps via `curl --resolve` |
 
 ### Required CI/CD Variables
 
@@ -213,7 +220,7 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 
 ### Secrets Management (SOPS + `age`)
 
-One `age` key serves every cluster. Its public key is the recipient in [`.sops.yaml`](file:///d:/Gitops/.sops.yaml); the private key is stored only in GitLab CI/CD as `TF_VAR_sops_age_key`, plus an offline backup. The creation rule matches only Secret manifests: files named `secret.yaml`, or files under a `secrets/` directory. Only `data` and `stringData` are encrypted, so `metadata` stays readable.
+One `age` key serves every cluster. Its public key is the recipient in [`.sops.yaml`](.sops.yaml); the private key is stored only in GitLab CI/CD as `TF_VAR_sops_age_key`, plus an offline backup. The creation rule matches only Secret manifests: files named `secret.yaml`, or files under a `secrets/` directory. Only `data` and `stringData` are encrypted, so `metadata` stays readable.
 
 * **Edit** an encrypted Secret with `sops <file>`. sops finds the private key at its default path (`%APPDATA%\sops\age\keys.txt` on Windows, `~/.config/sops/age/keys.txt` elsewhere) or in `SOPS_AGE_KEY_FILE`.
 * **Add** a Secret by naming it `secret.yaml` (or putting it under `secrets/`), then running `sops --encrypt --in-place <file>`.
@@ -225,7 +232,7 @@ One `age` key serves every cluster. Its public key is the recipient in [`.sops.y
 * **GitLab notifications**: `shared/notifications/gitlab/secret.yaml` holds the `flux-notification` project access token of the gitlab.com Gitops project (Developer role, `api` scope, expires 2027-11-28). Rotate it before then under Settings → Access tokens, and update the Secret with `sops`.
 * **Teams alerts are on hold**: `shared/notifications/msteams/` was removed until a webhook URL exists. To bring it back, restore it from Git history (`git log --diff-filter=D -- shared/notifications/msteams`), encrypt its `secret.yaml`, and add `msteams` back to `shared/notifications/kustomization.yaml`.
 
-[`scripts/validate-secrets`](file:///d:/Gitops/scripts/validate-secrets) fails when any `kind: Secret` file has no `sops:` block, or sits at a path no `.sops.yaml` `path_regex` matches (the next `sops <file>` would fail with "no matching creation rule"). Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](file:///d:/Gitops/bootstrap/supervisor/secret.yaml), are exempt because they hold no data. CI runs it on every pull request; run it locally with `python scripts/validate-secrets`.
+[`scripts/validate-secrets`](scripts/validate-secrets) fails when any `kind: Secret` file has no `sops:` block, or sits at a path no `.sops.yaml` `path_regex` matches (the next `sops <file>` would fail with "no matching creation rule"). Service account token Secrets, such as [`bootstrap/supervisor/secret.yaml`](bootstrap/supervisor/secret.yaml), are exempt because they hold no data. CI runs it on every pull request; run it locally with `python scripts/validate-secrets`.
 
 Comments above a SOPS-encrypted file's data can be edited without the key, because the MAC in SOPS 3.13.3 covers values only.
 
@@ -234,7 +241,7 @@ During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system
 ### Notifications & GitLab Webhook Receiver
 
 1. **GitLab Commit Status**:
-   * [`shared/notifications/gitlab/`](file:///d:/Gitops/shared/notifications/gitlab/provider.yaml) posts green/red commit statuses (`eventSeverity: info`) using a GitLab `api`-scoped token encrypted in `secret.yaml`.
+   * [`shared/notifications/gitlab/`](shared/notifications/gitlab/provider.yaml) posts green/red commit statuses (`eventSeverity: info`) using a GitLab `api`-scoped token encrypted in `secret.yaml`.
 2. **GitLab Push Webhook (`Receiver`)**:
    * After `shared/receiver/` reconciles on a workload cluster, retrieve the generated webhook path:
      ```bash
@@ -282,5 +289,8 @@ Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management c
 ## Documentation
 
 * [Team Training Plan & Architecture Flowcharts](docs/training.md)
+* [Architecture Decision Records](docs/adr/)
+* [Glossary](GLOSSARY.md)
 * [vSphere Supervisor CI Access Setup](bootstrap/supervisor/readme.md)
 * [Harbor Artifact Mirroring (`flux mirror`)](bootstrap/mirror/readme.md)
+* [Keycloak realm config (`keycloak-config-cli`)](apps/sso/configs/configcli/readme.md)

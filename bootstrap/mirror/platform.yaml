@@ -315,7 +315,7 @@ artifacts:
       policy: keycloak-config-cli
     selector:
       regex:
-        pattern: '^6\.5\.1-26\.5\.5$'
+        pattern: '^6\.6\.0-26\.8\.1$'
       limit: 1
   - source: ghcr.io/cloudnative-pg/postgresql
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/cnpg-postgresql

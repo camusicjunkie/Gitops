@@ -4,6 +4,8 @@ terraform {
   required_providers {
     kubernetes = {
       source = "hashicorp/kubernetes"
+      # 3.2.1 fixed creating a kubernetes_secret_v1 with data_wo.
+      version = ">= 3.2.1"
     }
     helm = {
       source  = "hashicorp/helm"
@@ -39,23 +41,49 @@ provider "helm" {
   }
 }
 
+# The bootstrap Job's namespace and its Harbor credentials exist before the
+# module runs: the module only mounts an existing Secret. The value is
+# write-only, so it never enters the state; bump bootstrap_revision to rewrite
+# it after a rotation, as for the module's own secrets.
+resource "kubernetes_namespace_v1" "bootstrap" {
+  metadata {
+    name = "flux-operator-bootstrap"
+  }
+}
+
+resource "kubernetes_secret_v1" "bootstrap_registry" {
+  metadata {
+    name      = "harbor-pull"
+    namespace = kubernetes_namespace_v1.bootstrap.metadata[0].name
+  }
+  type             = "kubernetes.io/dockerconfigjson"
+  data_wo          = { ".dockerconfigjson" = local.harbor_dockerconfigjson }
+  data_wo_revision = var.bootstrap_revision
+}
+
 module "flux_operator_bootstrap" {
   # For air-gapped environments, mirror this module to internal GitLab and update source:
-  # source = "git::https://<gitlab-host>/mirrors/terraform-kubernetes-flux-operator-bootstrap.git?ref=v0.10.0"
+  # source = "git::https://<gitlab-host>/mirrors/terraform-kubernetes-flux-operator-bootstrap.git?ref=v0.11.0"
   source  = "controlplaneio-fluxcd/flux-operator-bootstrap/kubernetes"
-  version = "~> 0.10.0"
+  version = "~> 0.11.0"
 
   revision = var.bootstrap_revision
 
-  # The module (0.10.0 is the latest) gives the Job no imagePullSecrets,
-  # volumes or CA input, only image, affinity, tolerations, host_network and
-  # env. So the nodes must pull this image from Harbor with their own registry
-  # credentials, and the Job's helm pull of the operator chart from Harbor
-  # trusts only the CAs inside the image: Harbor's CA has to be in it (a
-  # site-built image, set through harbor_bootstrap_image).
+  bootstrap_namespace        = kubernetes_namespace_v1.bootstrap.metadata[0].name
+  create_bootstrap_namespace = false
+
+  # The Job's helm pull of the operator chart logs in to Harbor with
+  # bootstrap_registry. The module (0.11.0 is the latest) still gives the Job
+  # no imagePullSecrets and no CA input, so the nodes must pull this image from
+  # Harbor with their own registry credentials, and the helm pull trusts only
+  # the CAs inside the image (#24; the CA input is upstream PR
+  # controlplaneio-fluxcd/terraform-kubernetes-flux-operator-bootstrap#123).
   job = {
     image = {
       repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_bootstrap_image}"
+    }
+    registry_credentials_secret = {
+      name = kubernetes_secret_v1.bootstrap_registry.metadata[0].name
     }
   }
 

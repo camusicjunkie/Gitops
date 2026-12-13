@@ -6,7 +6,7 @@
 # Strict mode: exit on error (-e), error on unset variables (-u), fail on pipeline errors (pipefail).
 set -euo pipefail
 
-# Absolute path to bootstrap/mirror/ so we can locate hosts.yaml, bootstrap.yaml, and platform.yaml from anywhere.
+# Absolute path to bootstrap/mirror/ so we can locate hosts.yaml and platform.yaml from anywhere.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # First argument chooses what to mirror; defaults to "all" if no argument is passed.
@@ -44,18 +44,21 @@ envsubst < "${DIR}/hosts.yaml" > "${TMP_HOSTS}"
 flux mirror login -f "${TMP_HOSTS}"
 printf '%s' "${HARBOR_PASSWORD}" | cosign login "${HARBOR_HOST}" -u "${HARBOR_USERNAME}" --password-stdin
 
-# Verify every tag of every dhi.io artifact in a rendered mirror config against
-# DHI_KEY, in Harbor after the sync. Flux's OCIRepository verify only finds
+# Verify every tag of every dhi.io entry in the Mirror inventory against
+# DHI_KEY, in Harbor after the sync. scripts/dhi-destinations picks the
+# entries, so this needs python3 and PyYAML. Flux's OCIRepository verify only finds
 # legacy .sig tags, and `flux mirror` copies DHI signatures as OCI 1.1
 # referrers, so this is where dhi.io charts and images get verified (#37).
 # DHI chart signatures have no Rekor entry, hence --insecure-ignore-tlog: the
 # key is the trust anchor.
 verify_dhi() {
-  local rendered="$1" dest tags tag out failed=0
-  # The destination line that follows each dhi.io source.
-  for dest in $(awk '{sub(/\r$/, "")}
-                     /^[[:space:]]*- source: dhi\.io\//{dhi=1; next}
-                     dhi && /^[[:space:]]*destination:/{gsub(/"/, "", $2); print $2; dhi=0}' "${rendered}"); do
+  local dests dest tags tag out failed=0
+  # set -e does not apply inside a function called with ||, so check the listing by hand.
+  if ! dests="$(python3 "${DIR}/../../scripts/dhi-destinations" | envsubst)"; then
+    echo "Could not list the Mirror inventory's dhi.io entries: ${dests}" >&2
+    return 1
+  fi
+  for dest in ${dests}; do
     # Skip the sha256-<digest> tags that hold referrers on registries without the referrers API.
     if ! tags="$(curl -fsS -K - "https://${HARBOR_HOST}/v2/${dest#"${HARBOR_HOST}/"}/tags/list" \
                    <<< "user = \"${HARBOR_USERNAME}:${HARBOR_PASSWORD}\"" \
@@ -79,39 +82,41 @@ verify_dhi() {
 
 # Helper function to render a mirror config file with envsubst and run `flux mirror sync`.
 sync_config() {
-  local src="$1"            # Path to the source YAML template (e.g. bootstrap.yaml)
+  local src="$1"            # Path to the source YAML template (platform.yaml)
   local rendered
   rendered="$(mktemp)"      # Temporary file for the rendered YAML
   envsubst < "${src}" > "${rendered}"
   flux mirror sync "${rendered}" --no-progress
-  verify_dhi "${rendered}" || { rm -f "${rendered}"; exit 1; }
   rm -f "${rendered}"       # Clean up the temporary file immediately
+  verify_dhi || exit 1
+}
+
+# Mirror the Flux distribution: every Flux controller image, the flux-operator
+# image and chart, and the flux-instance chart.
+mirror_distro() {
+  flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
+    --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
+    --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
 }
 
 # Branch based on the requested scope argument.
 case "${SCOPE}" in
-  bootstrap)
-    # Mirror core Flux controllers and manifests, then Day-0 bootstrap extras.
-    flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
-      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
-    sync_config "${DIR}/bootstrap.yaml"
+  distro)
+    # Mirror only the Flux distribution: controllers, operator, and manifests.
+    mirror_distro
     ;;
-  platform)
-    # Mirror only steady-state application charts and container images.
+  inventory)
+    # Mirror only the Mirror inventory's charts and images.
     sync_config "${DIR}/platform.yaml"
     ;;
   all)
-    # Mirror everything: Flux distro, bootstrap extras, and steady-state platform artifacts.
-    flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
-      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
-    sync_config "${DIR}/bootstrap.yaml"
+    # Mirror everything: the Flux distribution, then the Mirror inventory.
+    mirror_distro
     sync_config "${DIR}/platform.yaml"
     ;;
   *)
     # Unknown argument: print usage to stderr (>&2) and exit with failure code 1.
-    echo "Usage: $0 [bootstrap|platform|all]" >&2
+    echo "Usage: $0 [distro|inventory|all]" >&2
     exit 1
     ;;
 esac

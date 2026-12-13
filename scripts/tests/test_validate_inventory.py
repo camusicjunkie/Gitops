@@ -58,6 +58,18 @@ spec:
           image: ${HARBOR_HOST}/${HARBOR_PROJECT}/keycloak/keycloak-operator:26.8.2
 """
 
+UPDATE_AUTOMATION = """
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  update:
+    path: ./apps
+    strategy: Setters
+"""
+
 # Appended to INVENTORY's artifacts list.
 PULLED_BY = """\
   - source: ghcr.io/headlamp-k8s/headlamp
@@ -68,7 +80,8 @@ PULLED_BY = """\
       pulledBy: {target}
 """
 
-PASS = "Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest."
+PASS = ("Every Mirror inventory entry is automated, pulled by a chart, used outside the manifests, "
+        "or written in a manifest.")
 
 
 class ValidateInventory(unittest.TestCase):
@@ -84,11 +97,13 @@ class ValidateInventory(unittest.TestCase):
             f.write(textwrap.dedent(text).lstrip())
 
     def write_repo(self, inventory=INVENTORY, ocirepository=OCIREPOSITORY, deployment=DEPLOYMENT):
-        """Write the fixture repo, with the image automation the generator writes for it."""
+        """Write the fixture repo, with the image automation the generator writes for it; the
+        generator writes nothing for an inventory that breaks its own rules."""
         self.write("bootstrap/mirror/platform.yaml", inventory)
         self.write("apps/headlamp/ocirepository.yaml", ocirepository)
         self.write("apps/stigman/deployment.yaml", deployment)
-        subprocess.run([sys.executable, GENERATOR, "--root", self.root], capture_output=True, check=True)
+        self.write("clusters/management/imageautomation/updates/apps.yaml", UPDATE_AUTOMATION)
+        subprocess.run([sys.executable, GENERATOR, "--root", self.root], capture_output=True)
 
     def run_script(self):
         result = subprocess.run([sys.executable, SCRIPT, "--root", self.root],
@@ -120,6 +135,45 @@ class ValidateInventory(unittest.TestCase):
         self.assertEqual(lines, ["Update marker names a policy no inventory entry declares: "
                                  "apps/stigman/helmrelease.yaml: stig-manager"])
         self.assertEqual(code, 1)
+
+    def test_marker_outside_every_update_path_fails(self):
+        # The marker moves to shared/, which no ImageUpdateAutomation scans, so headlamp is not updated.
+        self.write_repo(ocirepository=OCIREPOSITORY.replace(
+            ' # {"$imagepolicy": "flux-system:headlamp-chart:tag"}', ""))
+        self.write("shared/headlamp/ocirepository.yaml", OCIREPOSITORY)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Update marker is outside every ImageUpdateAutomation's update.path: "
+                                 "shared/headlamp/ocirepository.yaml: headlamp-chart",
+                                 "Automated entry has no update marker: "
+                                 "headlamp/charts/headlamp (policy headlamp-chart)"])
+        self.assertEqual(code, 1)
+
+    def test_marker_in_a_folder_sharing_the_update_path_prefix_fails(self):
+        # apps-extra starts with apps, but ./apps does not scan it.
+        self.write_repo(ocirepository=OCIREPOSITORY.replace(
+            ' # {"$imagepolicy": "flux-system:headlamp-chart:tag"}', ""))
+        self.write("apps-extra/headlamp/ocirepository.yaml", OCIREPOSITORY)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines[0], "Update marker is outside every ImageUpdateAutomation's update.path: "
+                                   "apps-extra/headlamp/ocirepository.yaml: headlamp-chart")
+        self.assertEqual(code, 1)
+
+    def test_marker_under_a_second_update_path_passes(self):
+        # Like the management ImageUpdateAutomation, written with a trailing slash.
+        self.write_repo(ocirepository=OCIREPOSITORY.replace(
+            ' # {"$imagepolicy": "flux-system:headlamp-chart:tag"}', ""))
+        self.write("clusters/management/headlamp/ocirepository.yaml", OCIREPOSITORY)
+        self.write("clusters/management/imageautomation/updates/management.yaml",
+                   UPDATE_AUTOMATION.replace("./apps", "./clusters/management/"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
 
     def test_automated_entry_without_marker_fails(self):
         self.write_repo(ocirepository=OCIREPOSITORY.replace(
@@ -186,8 +240,21 @@ class ValidateInventory(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy: headlamp/headlamp"])
+        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy, usedBy: "
+                                 "headlamp/headlamp"])
         self.assertEqual(code, 1)
+
+    def test_entry_used_outside_the_manifests_passes(self):
+        # No manifest names keycloak/keycloak-operator, but usedBy says what pulls it.
+        self.write_repo(inventory=INVENTORY.replace('      semver: "=26.8.2"\n',
+                                                    '      semver: "=26.8.2"\n    gitops:\n'
+                                                    '      usedBy: the bootstrap pipeline\n'),
+                        deployment=DEPLOYMENT.replace("keycloak/keycloak-operator:", "keycloak/other:"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
 
     def test_generated_file_edited_by_hand_fails(self):
         self.write_repo()

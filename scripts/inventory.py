@@ -1,9 +1,13 @@
 """The Mirror inventory (ADR 0004): its entries, their Harbor paths, and the image automation
 ResourceSet generated from them.
 
-validate-inventory and generate-imageautomation import it directly, as they import repo.py.
+validate-inventory, generate-imageautomation and dhi-destinations import it directly, as they
+import repo.py.
 """
+import posixpath
 import re
+
+import yaml
 
 INVENTORY = "bootstrap/mirror/platform.yaml"
 GENERATED = "clusters/management/resourcesets/imageautomation.yaml"
@@ -76,13 +80,50 @@ def entries(inventory):
             yield from doc.get("artifacts") or []
 
 
-def harbor_path(entry):
-    """The entry's path inside the Harbor project; a chart's name is appended to its destination."""
+def repository(entry):
+    """The entry's repository in Harbor, unrendered: its destination without any oci:// scheme,
+    with a chart's name appended."""
     path = re.sub(r"^oci://", "", entry.get("destination", ""))
-    path = path.removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
     if "name" in entry:
         path += "/" + entry["name"]
     return path
+
+
+def harbor_path(entry):
+    """The entry's path inside the Harbor project."""
+    return repository(entry).removeprefix("${HARBOR_HOST}/${HARBOR_PROJECT}/")
+
+
+def dhi_repositories(inventory):
+    """The Harbor repository of every entry copied from dhi.io, unrendered, in inventory order:
+    mirror.sh verifies their signatures against Docker's key."""
+    return [repository(e) for e in entries(inventory)
+            if re.sub(r"^oci://", "", str(e.get("source", ""))).startswith("dhi.io/")]
+
+
+def update_paths(manifests):
+    """The folders image automation writes update markers in: the update.path of every
+    ImageUpdateAutomation among manifests ({repo-relative path: text}), repo-relative.
+    A file that does not parse is skipped; validate-manifests reports it."""
+    paths = set()
+    for text in manifests.values():
+        if "ImageUpdateAutomation" not in text:
+            continue
+        try:
+            docs = list(yaml.safe_load_all(text))
+        except yaml.YAMLError:
+            continue
+        for doc in docs:
+            if isinstance(doc, dict) and doc.get("kind") == "ImageUpdateAutomation":
+                path = ((doc.get("spec") or {}).get("update") or {}).get("path")
+                if isinstance(path, str):
+                    paths.add(posixpath.normpath(path.lstrip("/")))
+    return paths
+
+
+def updated(path, folders):
+    """Whether a repo-relative file lies under one of the folders update_paths returns."""
+    return any(folder == "." or path.startswith(folder + "/") for folder in folders)
 
 
 def is_chart(entry):
@@ -96,9 +137,36 @@ def policy(entry):
     return gitops.get("policy") if isinstance(gitops, dict) else None
 
 
+# How an entry is used, when no manifest writes its Harbor path: image automation tracks it,
+# a chart's defaults pull it, or something outside this repo's manifests pulls it.
+GITOPS_KEYS = ("policy", "pulledBy", "usedBy")
+
+
+def well_formed(entry):
+    """Whether the entry's gitops key, if any, holds exactly one of GITOPS_KEYS."""
+    gitops = entry.get("gitops", {})
+    return isinstance(gitops, dict) and (not gitops or (len(gitops) == 1 and list(gitops)[0] in GITOPS_KEYS))
+
+
+def problems(inventory):
+    """Return why entries break the inventory's own rules, one message each, in inventory order:
+    a gitops key without exactly one of GITOPS_KEYS, or a pulledBy that names no other chart entry."""
+    found = []
+    charts = {harbor_path(e) for e in entries(inventory) if is_chart(e)}
+    for entry in entries(inventory):
+        harbor = harbor_path(entry)
+        if not well_formed(entry):
+            found.append(f"Entry's gitops must hold exactly one of {', '.join(GITOPS_KEYS)}: {harbor}")
+            continue
+        pulled_by = entry.get("gitops", {}).get("pulledBy")
+        if pulled_by is not None and pulled_by not in charts - {harbor}:
+            found.append(f"Entry's pulledBy names no other chart entry: {harbor}: {pulled_by}")
+    return found
+
+
 class CannotGenerate(Exception):
-    """The inventory cannot become image automation: a selector with no regex or semver to
-    copy, or two entries under one policy name."""
+    """The inventory cannot become image automation: an entry that breaks the inventory's rules,
+    a selector with no regex or semver to copy, or two entries under one policy name."""
 
 
 def version_filter(entry):
@@ -125,6 +193,9 @@ def quote(value):
 def render(inventory):
     """Return the image automation ResourceSet for the parsed inventory documents, and how
     many entries it tracks. Raise CannotGenerate when the inventory cannot become one."""
+    found = problems(inventory)
+    if found:
+        raise CannotGenerate("\n".join(found))
     automated = sorted((e for e in entries(inventory) if policy(e)), key=policy)
     for name in dict.fromkeys(policy(e) for e in automated):
         paths = [harbor_path(e) for e in automated if policy(e) == name]

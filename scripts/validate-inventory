@@ -5,9 +5,13 @@ Every entry in bootstrap/mirror/platform.yaml, under charts and artifacts, is us
 - gitops: {policy: <name>}: image automation tracks it under that ImagePolicy;
 - gitops: {pulledBy: <harbor path>}: a chart's defaults pull it, through a registry
   override, and the chart's own entry has that Harbor path;
+- gitops: {usedBy: <text>}: something outside this repo's manifests pulls it, such as
+  OpenTofu or CI; nothing more is checked;
 - no gitops key: its Harbor path is written literally in a manifest.
 An entry's Harbor path is its destination without any oci:// scheme and without the
 ${HARBOR_HOST}/${HARBOR_PROJECT}/ prefix; a chart's name is appended to it.
+An update marker counts only under an ImageUpdateAutomation's update.path, the folders image
+automation scans; one anywhere else fails, as nothing would ever update it.
 It also fails when clusters/management/resourcesets/imageautomation.yaml is not what
 scripts/generate-imageautomation would write from the inventory now.
 Usage: python scripts/validate-inventory [--root <folder>], or scripts/validate-inventory on
@@ -65,25 +69,29 @@ def main():
     marked = set()
     # bootstrap/ holds the inventory itself and hand-applied manifests, not what Flux deploys.
     manifests = {path: read(root, path) for path in repo.yaml_files(root, skip=repo.SKIP_DIRS)}
+    folders = inventory.update_paths(manifests)
     for path, text in manifests.items():
         # dict.fromkeys drops repeats, so a file reports each bad name once.
         for name in dict.fromkeys(MARKER.findall(text)):
+            if not inventory.updated(path, folders):
+                print(f"Update marker is outside every ImageUpdateAutomation's update.path: {path}: {name}")
+                fail = 1
+                continue
             marked.add(name)
             if name not in policies:
                 print(f"Update marker names a policy no inventory entry declares: {path}: {name}")
                 fail = 1
 
-    charts = {inventory.harbor_path(e) for e in entries if inventory.is_chart(e)}
+    # The inventory's own rules; the checks below need the manifests too.
+    problems = inventory.problems(docs)
+    for problem in problems:
+        print(problem)
+        fail = 1
     for entry in entries:
+        if not inventory.well_formed(entry):
+            continue
         harbor = inventory.harbor_path(entry)
         gitops = entry.get("gitops", {})
-        if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
-            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {harbor}")
-            fail = 1
-            continue
-        if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {harbor}:
-            print(f"Entry's pulledBy names no other chart entry: {harbor}: {gitops['pulledBy']}")
-            fail = 1
         if "policy" in gitops and gitops["policy"] not in marked:
             print(f"Automated entry has no update marker: {harbor} (policy {gitops['policy']})")
             fail = 1
@@ -91,10 +99,12 @@ def main():
             print(f"Entry is not automated, pulled by a chart, or written in a manifest: {harbor}")
             fail = 1
 
-    if not generated_matches(root, docs):
+    # The generator refuses an inventory with problems, already reported above.
+    if not problems and not generated_matches(root, docs):
         fail = 1
     if not fail:
-        print("Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest.")
+        print("Every Mirror inventory entry is automated, pulled by a chart, used outside the manifests, "
+              "or written in a manifest.")
     return fail
 
 

@@ -1,4 +1,7 @@
-# Mirror inventory for steady-state platform controllers and apps under apps/.
+# Mirror inventory: every chart and image copied into Harbor from an upstream
+# registry, for apps/, the bootstrap, and CI. `flux operator distro mirror`
+# (see mirror.sh) brings the Flux distribution itself: the controllers, the
+# flux-operator image and chart, and the flux-instance chart.
 # Render with envsubst before syncing:
 #   envsubst < bootstrap/mirror/platform.yaml > /tmp/mirror-platform.yaml
 #   flux mirror sync /tmp/mirror-platform.yaml --no-progress
@@ -24,6 +27,9 @@
 #                                    registry override; <path> is that chart
 #                                    entry's Harbor path (below the project,
 #                                    with a chart's name appended);
+#     gitops: {usedBy: <text>}       something outside this repo's manifests
+#                                    pulls it, such as OpenTofu or CI; <text>
+#                                    names it, and no check reads it;
 #     no gitops key                  a manifest writes its Harbor path.
 #   scripts/generate-imageautomation turns the policy entries into
 #   clusters/management/resourcesets/imageautomation.yaml; run it after changing
@@ -378,3 +384,72 @@ artifacts:
     selector:
       semver: "*"
       limit: 3
+
+  # Bootstrap and CI: pulled from outside this repo's manifests.
+  - source: ghcr.io/controlplaneio-fluxcd/flux-operator-bootstrap
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator-bootstrap
+    gitops:
+      usedBy: bootstrap/vks flux-operator-bootstrap Job (var.harbor_bootstrap_image)
+    selector:
+      semver: ">=0.10.0"
+      limit: 3
+    includeReferrers: true
+  # The hardened chart needs no init container, unlike the upstream chart.
+  - source: dhi.io/gitlab-runner-chart
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/charts/gitlab-runner
+    gitops:
+      usedBy: the Kubernetes GitLab runner that runs all CI
+    includeReferrers: true
+    selector:
+      semver: "*"
+      limit: 2
+  - source: dhi.io/gitlab-runner
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/gitlab-runner
+    gitops:
+      usedBy: the Kubernetes GitLab runner that runs all CI
+    includeReferrers: true
+    selector:
+      regex:
+        pattern: '^(?P<version>[0-9]+\.[0-9]+\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
+      limit: 1
+  - source: dhi.io/gitlab-runner-helper
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/gitlab-runner-helper
+    gitops:
+      usedBy: the Kubernetes GitLab runner that runs all CI
+    includeReferrers: true
+    selector:
+      regex:
+        pattern: '^(?P<version>[0-9]+\.[0-9]+\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
+      limit: 1
+  - source: registry.gitlab.com/components/opentofu/gitlab-opentofu
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/gitlab/gitlab-opentofu
+    gitops:
+      usedBy: the bootstrap pipeline's CI image (TOFU_CI_IMAGE)
+    selector:
+      semver: ">=0.50.0"
+      limit: 1
+  # Trivy CVE DBs use stable mutable tags, so re-syncs must overwrite.
+  - source: ghcr.io/aquasecurity/trivy-db
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/security/trivy-db
+    gitops:
+      usedBy: Harbor's Trivy scanner
+    selector:
+      regex:
+        pattern: "^2$"
+      sortBy: numerical
+      limit: 1
+    overwrite: true
+  - source: ghcr.io/aquasecurity/trivy-java-db
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/security/trivy-java-db
+    gitops:
+      usedBy: Harbor's Trivy scanner
+    selector:
+      regex:
+        pattern: "^1$"
+      sortBy: numerical
+      limit: 1
+    overwrite: true

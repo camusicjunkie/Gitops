@@ -21,3 +21,4 @@ Before this, each tracked image's Harbor path was written three or four times: i
 - A pinned entry (`=0.46.0`) gets a policy pinned to the same version, so image automation moves Git only after the pin in the inventory moves.
 - The existing ImagePolicy names stay, so the update markers in `apps/` do not change.
 - The Keycloak operator pin and `apps/sso/controllers/update.sh` still move with the Keycloak line by hand. Those are two places, down from four.
+- Added later (Gitops#74): `bootstrap/mirror/bootstrap.yaml`, a second list of upstream artifacts for the bootstrap and CI, was folded into `platform.yaml`, so the Mirror inventory really is one list. Those entries are pulled from outside this repo's manifests (OpenTofu, CI, Harbor's scanner), so they carry `gitops: {usedBy: <text>}`, which names the user and is not checked further. `mirror.sh`'s scopes are now `distro`, `inventory` and `all`.

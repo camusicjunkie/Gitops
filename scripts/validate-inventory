@@ -5,6 +5,8 @@ Every entry in bootstrap/mirror/platform.yaml, under charts and artifacts, is us
 - gitops: {policy: <name>}: image automation tracks it under that ImagePolicy;
 - gitops: {pulledBy: <harbor path>}: a chart's defaults pull it, through a registry
   override, and the chart's own entry has that Harbor path;
+- gitops: {usedBy: <text>}: something outside this repo's manifests pulls it, such as
+  OpenTofu or CI; nothing more is checked;
 - no gitops key: its Harbor path is written literally in a manifest.
 An entry's Harbor path is its destination without any oci:// scheme and without the
 ${HARBOR_HOST}/${HARBOR_PROJECT}/ prefix; a chart's name is appended to it.
@@ -77,8 +79,8 @@ def main():
     for entry in entries:
         harbor = inventory.harbor_path(entry)
         gitops = entry.get("gitops", {})
-        if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"])):
-            print(f"Entry's gitops must hold exactly one of policy, pulledBy: {harbor}")
+        if not isinstance(gitops, dict) or (gitops and list(gitops) not in (["policy"], ["pulledBy"], ["usedBy"])):
+            print(f"Entry's gitops must hold exactly one of policy, pulledBy, usedBy: {harbor}")
             fail = 1
             continue
         if "pulledBy" in gitops and gitops["pulledBy"] not in charts - {harbor}:
@@ -94,7 +96,8 @@ def main():
     if not generated_matches(root, docs):
         fail = 1
     if not fail:
-        print("Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest.")
+        print("Every Mirror inventory entry is automated, pulled by a chart, used outside the manifests, "
+              "or written in a manifest.")
     return fail
 
 

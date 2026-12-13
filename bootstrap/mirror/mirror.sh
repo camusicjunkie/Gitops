@@ -6,7 +6,7 @@
 # Strict mode: exit on error (-e), error on unset variables (-u), fail on pipeline errors (pipefail).
 set -euo pipefail
 
-# Absolute path to bootstrap/mirror/ so we can locate hosts.yaml, bootstrap.yaml, and platform.yaml from anywhere.
+# Absolute path to bootstrap/mirror/ so we can locate hosts.yaml and platform.yaml from anywhere.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # First argument chooses what to mirror; defaults to "all" if no argument is passed.
@@ -79,7 +79,7 @@ verify_dhi() {
 
 # Helper function to render a mirror config file with envsubst and run `flux mirror sync`.
 sync_config() {
-  local src="$1"            # Path to the source YAML template (e.g. bootstrap.yaml)
+  local src="$1"            # Path to the source YAML template (platform.yaml)
   local rendered
   rendered="$(mktemp)"      # Temporary file for the rendered YAML
   envsubst < "${src}" > "${rendered}"
@@ -88,30 +88,32 @@ sync_config() {
   rm -f "${rendered}"       # Clean up the temporary file immediately
 }
 
+# Mirror the Flux distribution: every Flux controller image, the flux-operator
+# image and chart, and the flux-instance chart.
+mirror_distro() {
+  flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
+    --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
+    --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
+}
+
 # Branch based on the requested scope argument.
 case "${SCOPE}" in
-  bootstrap)
-    # Mirror core Flux controllers and manifests, then Day-0 bootstrap extras.
-    flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
-      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
-    sync_config "${DIR}/bootstrap.yaml"
+  distro)
+    # Mirror only the Flux distribution: controllers, operator, and manifests.
+    mirror_distro
     ;;
-  platform)
-    # Mirror only steady-state application charts and container images.
+  inventory)
+    # Mirror only the Mirror inventory's charts and images.
     sync_config "${DIR}/platform.yaml"
     ;;
   all)
-    # Mirror everything: Flux distro, bootstrap extras, and steady-state platform artifacts.
-    flux operator distro mirror "${HARBOR_HOST}/${HARBOR_PROJECT}/flux" \
-      --version "${FLUX_VERSION}" --variant upstream-alpine --immutable \
-      --distribution-artifact "oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v${FLUX_OPERATOR_VERSION}"
-    sync_config "${DIR}/bootstrap.yaml"
+    # Mirror everything: the Flux distribution, then the Mirror inventory.
+    mirror_distro
     sync_config "${DIR}/platform.yaml"
     ;;
   *)
     # Unknown argument: print usage to stderr (>&2) and exit with failure code 1.
-    echo "Usage: $0 [bootstrap|platform|all]" >&2
+    echo "Usage: $0 [distro|inventory|all]" >&2
     exit 1
     ;;
 esac

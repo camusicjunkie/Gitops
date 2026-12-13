@@ -68,7 +68,8 @@ PULLED_BY = """\
       pulledBy: {target}
 """
 
-PASS = "Every Mirror inventory entry is automated, pulled by a chart, or written in a manifest."
+PASS = ("Every Mirror inventory entry is automated, pulled by a chart, used outside the manifests, "
+        "or written in a manifest.")
 
 
 class ValidateInventory(unittest.TestCase):
@@ -186,8 +187,21 @@ class ValidateInventory(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy: headlamp/headlamp"])
+        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy, usedBy: "
+                                 "headlamp/headlamp"])
         self.assertEqual(code, 1)
+
+    def test_entry_used_outside_the_manifests_passes(self):
+        # No manifest names keycloak/keycloak-operator, but usedBy says what pulls it.
+        self.write_repo(inventory=INVENTORY.replace('      semver: "=26.8.2"\n',
+                                                    '      semver: "=26.8.2"\n    gitops:\n'
+                                                    '      usedBy: the bootstrap pipeline\n'),
+                        deployment=DEPLOYMENT.replace("keycloak/keycloak-operator:", "keycloak/other:"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
 
     def test_generated_file_edited_by_hand_fails(self):
         self.write_repo()

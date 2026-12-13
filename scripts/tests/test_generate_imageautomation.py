@@ -124,7 +124,7 @@ artifacts:
   - source: dhi.io/cert-manager-controller
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/cert-manager-controller
     gitops:
-      pulledBy: cert-manager/charts/cert-manager
+      pulledBy: untracked/charts/untracked
     selector:
       semver: "*"
   - source: registry-1.docker.io/bitnamicharts/metrics-server
@@ -237,6 +237,19 @@ class GenerateImageAutomation(unittest.TestCase):
 
         self.assertEqual(lines, ["Automated entries share a policy name: cert-manager-chart "
                                  "(cert-manager/charts/cert-manager, tools/busybox)"])
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.root, GENERATED)))
+
+    def test_entry_breaking_the_inventory_rules_fails_and_writes_nothing(self):
+        # Both keys: is busybox automated or pulled by a chart? The generator must not guess.
+        self.write_inventory(CERT_MANAGER, BUSYBOX.replace("      policy: busybox\n",
+                                                           "      policy: busybox\n"
+                                                           "      pulledBy: cert-manager/charts/cert-manager\n")
+                             .replace("sortBy: alphabetical", 'semver: "*"'))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Entry's gitops must hold exactly one of policy, pulledBy, usedBy: tools/busybox"])
         self.assertEqual(code, 1)
         self.assertFalse(os.path.exists(os.path.join(self.root, GENERATED)))
 

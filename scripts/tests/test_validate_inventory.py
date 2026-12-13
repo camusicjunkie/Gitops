@@ -85,11 +85,12 @@ class ValidateInventory(unittest.TestCase):
             f.write(textwrap.dedent(text).lstrip())
 
     def write_repo(self, inventory=INVENTORY, ocirepository=OCIREPOSITORY, deployment=DEPLOYMENT):
-        """Write the fixture repo, with the image automation the generator writes for it."""
+        """Write the fixture repo, with the image automation the generator writes for it; the
+        generator writes nothing for an inventory that breaks its own rules."""
         self.write("bootstrap/mirror/platform.yaml", inventory)
         self.write("apps/headlamp/ocirepository.yaml", ocirepository)
         self.write("apps/stigman/deployment.yaml", deployment)
-        subprocess.run([sys.executable, GENERATOR, "--root", self.root], capture_output=True, check=True)
+        subprocess.run([sys.executable, GENERATOR, "--root", self.root], capture_output=True)
 
     def run_script(self):
         result = subprocess.run([sys.executable, SCRIPT, "--root", self.root],

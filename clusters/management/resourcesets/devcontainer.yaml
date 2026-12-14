@@ -1,8 +1,9 @@
 # Devcontainer Pods (camusicjunkie/k8scontainer) on the management cluster:
-# - Waits for istiod to be Ready (which in turn waits for Gateway API CRDs).
-# - Owns Namespace/devcontainer (restricted PSA, prune disabled for both the
-#   ResourceSet and kustomize-controller) so admin PVCs are never pruned,
-#   copies harbor-ca and harbor-pull from flux-system, and sets harbor-pull on the default ServiceAccount (no API token mounted).
+# - Waits for the namespaces ResourceSet, which creates Namespace/devcontainer
+#   (restricted PSA, never pruned, so admin PVCs stay) with harbor-ca and
+#   harbor-pull, and for istiod to be Ready (which in turn waits for Gateway
+#   API CRDs).
+# - Sets harbor-pull on the default ServiceAccount (no API token mounted).
 # - Defines read-only (devcontainer) and push (devcontainer-push) GitRepositories
 #   for ${DEVCONTAINER_REPO_URL}, matching image-automation-push's token split.
 # - Syncs ./manifests/devcontainer without wait: true, substituting this
@@ -21,6 +22,11 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSet
+      name: namespaces
+      namespace: flux-system
+      ready: true
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       name: istiod
@@ -29,34 +35,6 @@ spec:
   inputs:
     - namespace: devcontainer
   resources:
-    - apiVersion: v1
-      kind: Namespace
-      metadata:
-        name: << inputs.namespace >>
-        labels:
-          pod-security.kubernetes.io/enforce: restricted
-          pod-security.kubernetes.io/enforce-version: latest
-        annotations:
-          fluxcd.controlplane.io/prune: disabled
-          # Also kustomize-controller's: if manifests/devcontainer ever ships
-          # this Namespace again, its Kustomization must not prune it.
-          kustomize.toolkit.fluxcd.io/prune: disabled
-    - apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-ca
-        namespace: << inputs.namespace >>
-        annotations:
-          fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
-      type: Opaque
-    - apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-pull
-        namespace: << inputs.namespace >>
-        annotations:
-          fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
-      type: kubernetes.io/dockerconfigjson
     - apiVersion: v1
       kind: ServiceAccount
       metadata:

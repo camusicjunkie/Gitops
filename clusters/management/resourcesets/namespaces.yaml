@@ -1,0 +1,57 @@
+# Every namespace the management cluster's ResourceSets deploy into, with the
+# labels it needs. istio and devcontainer wait for it; a new ResourceSet that
+# deploys into a namespace of its own needs an entry here.
+#
+# This ResourceSet is the only writer of these Namespaces, so their labels
+# stay. It also copies harbor-ca (OCIRepository certSecretRef) and harbor-pull
+# (OCIRepository secretRef, Pod imagePullSecrets) into each namespace from
+# flux-system (fluxcd.controlplane.io/copyFrom only works on objects a
+# ResourceSet applies). prune: disabled keeps a namespace and its data, such
+# as devcontainer's admin PVCs, when its entry is removed.
+#
+# The same template as shared/resourcesets/namespaces.yaml without app
+# inputs; the copy is on purpose (#75).
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: namespaces
+  namespace: flux-system
+spec:
+  inputs:
+    - name: devcontainer
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+    # Gateway-only Istio (istio.yaml): no cni or ztunnel, so no privileged PSA.
+    - name: istio-system
+      labels: {}
+  resourcesTemplate: |
+    ---
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/prune: disabled
+        # Also kustomize-controller's, in case a Kustomization ever ships the
+        # Namespace (manifests/devcontainer once did): it must not prune it.
+        kustomize.toolkit.fluxcd.io/prune: disabled
+      labels: << inputs.labels | toJson >>
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: harbor-ca
+      namespace: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
+    type: Opaque
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: harbor-pull
+      namespace: << inputs.name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
+    type: kubernetes.io/dockerconfigjson

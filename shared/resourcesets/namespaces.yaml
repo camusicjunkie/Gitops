@@ -1,19 +1,25 @@
-# Every component namespace (one per apps/<component> folder, see
-# controllers.yaml), with the labels it needs. A new component needs an entry
-# here as well as its folder; until then its Kustomizations fail on the
-# missing namespace. App namespaces are not listed: apps.yaml creates them.
+# Every namespace on a workload cluster, with the labels it needs: one per
+# component folder (apps/<component>/controllers, see controllers.yaml), listed
+# below, and one per app folder (apps/<app>/app), from the apps provider. A new
+# component needs an entry here as well as its folder; until then its
+# Kustomizations fail on the missing namespace. An app needs no entry.
 #
 # This ResourceSet is the only writer of these Namespaces, so their labels
-# stay. Don't add a Namespace manifest to a component folder: the Flux
+# stay. Don't add a Namespace manifest to a component or app folder: the Flux
 # Operator strips fields kustomize-controller applied whenever it re-applies
 # an object, so labels added that way are lost.
+#
+# App namespaces join the Istio ambient mesh and carry
+# app.kubernetes.io/part-of: apps, which require-ambient-dataplane selects on.
+# The apps ResourceSet adds their RBAC and AuthorizationPolicies (ADR 0002,
+# 0003); a new app folder needs no edit here.
 #
 # It also copies harbor-ca (OCIRepository certSecretRef) and harbor-pull
 # (OCIRepository secretRef, Pod imagePullSecrets) into each namespace from
 # flux-system (fluxcd.controlplane.io/copyFrom only works on objects a
 # ResourceSet applies). component-controllers waits for it, so the Secrets
 # exist before any source or Pod needs them. prune: disabled keeps a
-# namespace and its data when its entry is removed.
+# namespace and its data when its entry or folder is removed.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:
@@ -42,21 +48,38 @@ spec:
         # Enrolls Keycloak and its database in the Istio ambient mesh.
         # require-ambient-dataplane checks app namespaces only.
         istio.io/dataplane-mode: ambient
+  inputsFrom:
+    - kind: ResourceSetInputProvider
+      name: apps
+  # An input from the apps provider has app (the folder name) and no labels;
+  # a listed component has name and labels.
   resourcesTemplate: |
+    << $name := "" ->>
+    << $labels := dict ->>
+    << if hasKey inputs "app" ->>
+    << $name = inputs.app ->>
+    << $labels = dict "istio.io/dataplane-mode" "ambient" "app.kubernetes.io/part-of" "apps" ->>
+    << else ->>
+    << $name = inputs.name ->>
+    << $labels = inputs.labels ->>
+    << end ->>
     ---
     apiVersion: v1
     kind: Namespace
     metadata:
-      name: << inputs.name >>
+      name: << $name >>
       annotations:
         fluxcd.controlplane.io/prune: disabled
-      labels: << inputs.labels | toJson >>
+        # Also kustomize-controller's, in case a folder ever ships the
+        # Namespace: its Kustomization must not prune it.
+        kustomize.toolkit.fluxcd.io/prune: disabled
+      labels: << $labels | toJson >>
     ---
     apiVersion: v1
     kind: Secret
     metadata:
       name: harbor-ca
-      namespace: << inputs.name >>
+      namespace: << $name >>
       annotations:
         fluxcd.controlplane.io/copyFrom: flux-system/harbor-ca
     type: Opaque
@@ -65,7 +88,7 @@ spec:
     kind: Secret
     metadata:
       name: harbor-pull
-      namespace: << inputs.name >>
+      namespace: << $name >>
       annotations:
         fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
     type: kubernetes.io/dockerconfigjson

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Check the folder rules of README "Add a New Application" that CI can see.
+
+Each folder under apps/ is an app (app/) or a component (controllers/ and configs/),
+never both. Every component has an entry in the workload namespaces ResourceSet,
+shared/resourcesets/namespaces.yaml, and every entry has a component folder. A
+component whose entry labels it istio.io/dataplane-mode: ambient ships its two
+namespace defaults, configs/authorizationpolicies/allownothing.yaml and
+samenamespace.yaml, since the namespaces ResourceSet runs before Istio's CRDs exist.
+No file under apps/ holds a Namespace: the namespaces ResourceSet writes them all.
+Usage: python scripts/validate-folders [--root <folder>], or scripts/validate-folders on
+Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder,
+or the repo at --root.
+"""
+import os
+import sys
+
+import repo
+
+NAMESPACES = "shared/resourcesets/namespaces.yaml"
+DEFAULTS = ("allownothing.yaml", "samenamespace.yaml")
+
+
+def entries(root):
+    """Return {name: labels} for the namespaces ResourceSet's listed inputs, or None after
+    printing why they cannot be read."""
+    if not os.path.isfile(os.path.join(root, NAMESPACES)):
+        print(f"Missing: {NAMESPACES}")
+        return None
+    docs = repo.load_all(root, NAMESPACES)
+    if docs is None:
+        return None
+    inputs = next((d for d in docs if d), {}).get("spec", {}).get("inputs") or []
+    return {i["name"]: i.get("labels") or {} for i in inputs}
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    fail = 0
+    apps = os.path.join(root, "apps")
+    folders = sorted(d for d in os.listdir(apps)
+                     if os.path.isdir(os.path.join(apps, d)) and not d.startswith("."))
+    components = set()
+    for name in folders:
+        has = {sub: os.path.isdir(os.path.join(apps, name, sub))
+               for sub in ("app", "controllers", "configs")}
+        if has["app"] and (has["controllers"] or has["configs"]):
+            print(f"Both an app and a component: apps/{name}")
+            fail = 1
+        elif has["controllers"] and not has["configs"]:
+            print(f"controllers/ without configs/: apps/{name}")
+            fail = 1
+        elif has["configs"] and not has["controllers"]:
+            print(f"configs/ without controllers/: apps/{name}")
+            fail = 1
+        elif not any(has.values()):
+            print(f"Neither app/ nor controllers/: apps/{name}")
+            fail = 1
+        if has["controllers"] or has["configs"]:
+            components.add(name)
+
+    listed = entries(root)
+    if listed is None:
+        fail = 1
+    else:
+        for name in sorted(components - listed.keys()):
+            print(f"Component without a {NAMESPACES} entry: apps/{name}")
+            fail = 1
+        for name in sorted(listed.keys() - components):
+            print(f"{NAMESPACES} entry without a component folder: {name}")
+            fail = 1
+        for name in sorted(components & listed.keys()):
+            if listed[name].get("istio.io/dataplane-mode") != "ambient":
+                continue
+            for default in DEFAULTS:
+                path = f"apps/{name}/configs/authorizationpolicies/{default}"
+                if not os.path.isfile(os.path.join(root, path)):
+                    print(f"Ambient component without {path}")
+                    fail = 1
+
+    for path in repo.yaml_files(root):
+        if not path.startswith("apps/"):
+            continue
+        docs = repo.load_all(root, path)
+        if docs is None:
+            fail = 1
+            continue
+        if any(isinstance(d, dict) and d.get("kind") == "Namespace" for d in docs):
+            print(f"Namespace manifest: {path}")
+            fail = 1
+
+    if not fail:
+        print("Every apps/ folder follows the folder rules.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

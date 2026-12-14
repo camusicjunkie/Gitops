@@ -88,6 +88,12 @@ validate-names:
   script:
     - scripts/validate-names
 
+# App and component folders, and their match with the workload namespaces ResourceSet.
+validate-folders:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-folders
+
 # Mirror inventory entries are automated, pulled by a chart, or written in a manifest (ADR 0004).
 validate-inventory:
   extends: .validate-scripts

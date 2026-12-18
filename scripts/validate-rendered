@@ -34,8 +34,7 @@ set -u
 ALLOW_NO_SCHEMA="security.istio.io/v1/AuthorizationPolicy"
 
 # The flux-runtime-info keys bootstrap writes (runtime_info in bootstrap/vks/main.tf), as
-# placeholders. A key added there and used in a manifest fails strict substitution until
-# it is added here too.
+# placeholders. scripts/tests/test_validate_rendered.py fails when the two key sets differ.
 runtime_info() {
     cluster=$1
     NETWORK_DOMAIN=example.internal

@@ -325,5 +325,43 @@ class ValidateRendered(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def block(text, opener):
+    """The lines after the line starting with opener, up to its closing line at the same indent."""
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith(opener))
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    body = []
+    for line in lines[start + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(line)
+    return body
+
+
+class RuntimeInfoPlaceholders(unittest.TestCase):
+    """validate-rendered fakes flux-runtime-info, which bootstrap writes; the two lists of
+    keys must match. Needs no Flux tools, so it runs wherever the script tests run."""
+
+    def test_placeholders_match_the_keys_bootstrap_writes(self):
+        with open(os.path.join(REPO, "bootstrap", "vks", "main.tf"), encoding="utf-8") as f:
+            terraform = block(f.read(), "runtime_info = {")
+        written = set()
+        for line in block("\n".join(terraform), "data = merge("):
+            key = line.strip().split("=", 1)[0].strip()
+            if "=" in line and key.isidentifier() and key.isupper():
+                written.add(key)
+        with open(SCRIPT, encoding="utf-8") as f:
+            shell = block(f.read(), "runtime_info() {")
+        faked = {line.strip().split("=", 1)[0] for line in shell
+                 if "=" in line and line.strip().split("=", 1)[0].isidentifier()
+                 and line.strip().split("=", 1)[0].isupper()}
+
+        self.assertTrue(written, "no runtime_info data keys found in bootstrap/vks/main.tf")
+        self.assertEqual(faked, written)
+
+
 if __name__ == "__main__":
     unittest.main()

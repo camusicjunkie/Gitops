@@ -1,7 +1,7 @@
 # mysql-backup, run once as soon as Flux applies it, as keycloak-config-cli-apply
 # does for the realm. The CronJob alone leaves the mysql-backup PVC unmounted
-# until 02:00, and a WaitForFirstConsumer class (kind's standard, VKS's
-# workloadsgeneric-latebinding) keeps an unmounted PVC Pending, so the stigman
+# until 02:00, and a WaitForFirstConsumer class (the kind lab's standard; VKS's
+# workloadsgeneric binds Immediate) keeps an unmounted PVC Pending, so the stigman
 # Kustomization's health check would time out on a new cluster (#87). This Job
 # is the PVC's first consumer, and it takes a first backup.
 #

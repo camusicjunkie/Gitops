@@ -60,11 +60,11 @@ variable "git_repo_url" {
 
 variable "storage_class" {
   type        = string
-  description = "StorageClass for the cluster's PVCs: source-controller's storage (FluxInstance spec.storage.class) and, as STORAGE_CLASS in flux-runtime-info, every app volume. VKS: workloadsgeneric-latebinding (set in .gitlab-ci.yml); the kind lab: standard. No default, so a cluster never gets another environment's class."
+  description = "StorageClass for the cluster's PVCs: source-controller's storage (FluxInstance spec.storage.class) and, as STORAGE_CLASS in flux-runtime-info, every app volume. VKS: workloadsgeneric (set in .gitlab-ci.yml); the kind lab: standard. No default, so a cluster never gets another environment's class."
 
   validation {
     condition     = can(regex("^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", var.storage_class))
-    error_message = "storage_class must be a StorageClass name, e.g. workloadsgeneric-latebinding."
+    error_message = "storage_class must be a StorageClass name, e.g. workloadsgeneric."
   }
 }
 

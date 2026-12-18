@@ -2,7 +2,8 @@
 # Run the repo's quick checks before each commit, so a stale generated file or an
 # unencrypted Secret is caught before it enters history, not after CI sees the push.
 # Enable once per clone: git config core.hooksPath .githooks
-# CI runs the same scripts on every pull request, plus the script tests.
+# CI runs the same scripts on every pull request, plus the script tests and the
+# slower CI-only checks (validate-rendered, validate-deletions).
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 # On Windows, python3 can be the Microsoft Store stub, which runs nothing.
@@ -16,15 +17,4 @@ for check in validate-secrets validate-decryption validate-inventory validate-na
     fail=1
   fi
 done
-
-# validate-rendered needs the Flux tools; CI always runs it, so without them it only says so.
-if sh scripts/validate-rendered --check-tools >/dev/null 2>&1; then
-  if ! out=$(sh scripts/validate-rendered 2>&1); then
-    echo "validate-rendered failed:"
-    echo "$out"
-    fail=1
-  fi
-else
-  echo "validate-rendered skipped: no kubectl, flux, flux-operator and flux-schema on PATH"
-fi
 exit $fail

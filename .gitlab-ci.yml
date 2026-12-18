@@ -18,7 +18,7 @@ variables:
   TF_VAR_harbor_robot_username: $HARBOR_USERNAME
   TF_VAR_harbor_robot_token: $HARBOR_PASSWORD
   TF_VAR_git_repo_url: ${CI_PROJECT_URL}.git
-  TF_VAR_storage_class: workloadsgeneric-latebinding   # VKS's topology-aware class (#87)
+  TF_VAR_storage_class: workloadsgeneric               # VKS default class, Immediate binding (#87)
   TF_HTTP_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${CLUSTER}
   TF_HTTP_LOCK_ADDRESS: ${TF_HTTP_ADDRESS}/lock
   TF_HTTP_UNLOCK_ADDRESS: ${TF_HTTP_ADDRESS}/lock

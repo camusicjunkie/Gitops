@@ -61,6 +61,7 @@ validate-tofu:
     - tofu fmt -check -recursive
     - tofu init -backend=false -input=false
     - tofu validate
+    - tofu test
 
 # The checks live in scripts/, so GitHub Actions (.github/workflows/validate.yaml) runs the same ones.
 .validate-scripts:

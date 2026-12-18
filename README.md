@@ -189,7 +189,7 @@ To onboard a new application `my-service`:
 
 | Trigger | Stages | Purpose |
 | :--- | :--- | :--- |
-| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, the `scripts/validate-*` checks and the script tests (`test-scripts`), which [`.github/workflows/validate.yaml`](.github/workflows/validate.yaml) also runs on every GitHub pull request |
+| Merge request / default branch | `validate` | Runs `tofu fmt`, `tofu validate`, `tofu test` (the Secrets bootstrap writes, [`bootstrap/vks/tests/`](bootstrap/vks/tests/)), the `scripts/validate-*` checks and the script tests (`test-scripts`), which [`.github/workflows/validate.yaml`](.github/workflows/validate.yaml) also runs on every GitHub pull request |
 | Run with `CLUSTER=<name>` | `plan` → `apply` → `verify` | Waits for CAPI `Cluster` readiness, fetches kubeconfig, and bootstraps Flux. `apply` waits for a manual start on `production` and `management` clusters. `verify-flux` waits for the `FluxInstance` and every Kustomization to be Ready; on workload clusters `smoke-test` then tests apps via `curl --resolve` |
 
 ### Required CI/CD Variables

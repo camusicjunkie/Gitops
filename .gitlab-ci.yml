@@ -82,6 +82,12 @@ validate-secrets:
   script:
     - scripts/validate-secrets
 
+# Every Flux Kustomization whose source is this repo sets spec.decryption.
+validate-decryption:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-decryption
+
 # The mechanical rules of README "File and Folder Naming".
 validate-names:
   extends: .validate-scripts

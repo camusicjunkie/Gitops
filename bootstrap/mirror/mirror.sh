@@ -16,9 +16,9 @@ SCOPE="${1:-all}"
 FLUX_VERSION="${FLUX_VERSION:-2.10.x}"
 
 # Flux Operator release whose manifests pick the images to mirror. It is the
-# operator image and chart version too, so keep it equal to bootstrap/vks's
-# flux_operator_version.
-FLUX_OPERATOR_VERSION="${FLUX_OPERATOR_VERSION:-0.64.0}"
+# operator image and chart version too; bootstrap/vks reads the same file.
+# tr drops the newline, and a CR from a Windows checkout.
+FLUX_OPERATOR_VERSION="${FLUX_OPERATOR_VERSION:-$(tr -d '[:space:]' < "${DIR}/../fluxoperatorversion")}"
 
 # Verify all four Harbor environment variables are set and non-empty before doing any work.
 # The ":?" syntax prints the message and aborts if a variable is missing.

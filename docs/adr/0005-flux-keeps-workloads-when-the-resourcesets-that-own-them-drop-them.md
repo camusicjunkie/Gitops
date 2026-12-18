@@ -7,7 +7,7 @@ Two guards, both checked by `scripts/validate-resourcesets`:
 - **Wait for the first export.** Every ResourceSet that reads a provider depends on it with `ready: true` and `readyExpr: has(status.lastExportedRevision)`. The provider sets that field only after it exports, and an empty export sets it too (the digest of `[]`), so removing the last app still works. `ready: true` alone is not enough: the provider is Ready without exporting while reconciliation is disabled or before its schedule first opens.
 - **Orphan on delete.** Every Kustomization those ResourceSets make sets `deletionPolicy: Orphan`, so deleting it, on purpose or not, leaves its objects in place. Pruning a file inside the folder still deletes its objects.
 
-PVC `prune: disabled` annotations and a `Retain` reclaim policy were left out; backups (Gitops#87) cover the data itself.
+This covers losing a whole folder. Keeping a stateful object that leaves Git inside a folder is `prune: disabled` on that object (Gitops#91), and a `Retain` reclaim policy is not part of either decision.
 
 ## Consequences
 

@@ -3,12 +3,15 @@ kind: PersistentVolumeClaim
 metadata:
   name: mysql-backup
   namespace: stigman
+  annotations:
+    # Keep the data when this object leaves Git (README, Adding a New Application).
+    kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     app: mysql
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: standard
+  storageClassName: ${STORAGE_CLASS}
   resources:
     requests:
       storage: 5Gi

@@ -43,8 +43,8 @@ variable "harbor_bootstrap_image" {
 
 variable "flux_operator_version" {
   type        = string
-  default     = "0.64.0"
-  description = "flux-operator chart and image version. Keep it equal to bootstrap/mirror/mirror.sh's FLUX_OPERATOR_VERSION, which mirrors only that release."
+  default     = null
+  description = "flux-operator chart and image version. Null reads bootstrap/fluxoperatorversion, the release bootstrap/mirror/mirror.sh mirrors."
 }
 
 variable "harbor_operator_chart" {
@@ -56,6 +56,16 @@ variable "harbor_operator_chart" {
 variable "git_repo_url" {
   type        = string
   description = "Fleet Git repository URL for Flux sync. Set per GitLab instance, never committed."
+}
+
+variable "storage_class" {
+  type        = string
+  description = "StorageClass for the cluster's PVCs: source-controller's storage (FluxInstance spec.storage.class) and, as STORAGE_CLASS in flux-runtime-info, every app volume. VKS: workloadsgeneric-latebinding (set in .gitlab-ci.yml); the kind lab: standard. No default, so a cluster never gets another environment's class."
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", var.storage_class))
+    error_message = "storage_class must be a StorageClass name, e.g. workloadsgeneric-latebinding."
+  }
 }
 
 variable "gitlab_deploy_token_username" {

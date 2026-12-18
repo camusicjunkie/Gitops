@@ -17,8 +17,6 @@ cannot see the commit message. Needs git, python3 and PyYAML, and the history ba
 --base (a full clone, not a shallow one).
 Usage: python scripts/validate-deletions --base <rev> [--root <folder>]
 """
-import argparse
-import os
 import subprocess
 import sys
 
@@ -47,15 +45,6 @@ TRAILER = "Allow-Delete"
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default=repo.REPO, help="repo to check (default: this repo)")
-    parser.add_argument("--base", required=True, help="revision to compare HEAD with")
-    args = parser.parse_args()
-    return os.path.abspath(args.root), args.base
-
-
 def git(root, *args):
     return subprocess.run(["git", "-C", root, *args], check=True,
                           capture_output=True, text=True, encoding="utf-8").stdout
@@ -66,11 +55,11 @@ def tree_files(root, rev):
     return git(root, "ls-tree", "-r", "--name-only", "-z", rev).split("\0")[:-1]
 
 
-def checked(path):
-    """True for a YAML file outside dot folders and the top-level skip folders."""
-    parts = path.split("/")
-    return (path.endswith((".yaml", ".yml")) and parts[0] not in repo.SKIP_DIRS
-            and not any(p.startswith(".") for p in parts[:-1]))
+def is_checked_yaml(path):
+    """True for a YAML file outside dot folders and the top-level skip folders, the files
+    repo.yaml_files() would yield from a checkout."""
+    return (path.endswith((".yaml", ".yml"))
+            and not repo.skipped_folder(path.split("/")[:-1], repo.SKIP_DIRS))
 
 
 def read_files(root, rev, paths):
@@ -89,21 +78,17 @@ def read_files(root, rev, paths):
 def guarded_objects(root, rev):
     """Return {kind/namespace/name: path} for every guarded object in rev's tree."""
     objects = {}
-    paths = [p for p in tree_files(root, rev) if checked(p)]
+    paths = [p for p in tree_files(root, rev) if is_checked_yaml(p)]
     for path, text in read_files(root, rev, paths):
         try:
             docs = list(yaml.load_all(text, Loader=LOADER))
         except yaml.YAMLError:
             continue  # validate-manifests reports files that do not parse.
         for doc in docs:
-            if not isinstance(doc, dict):
-                continue
-            api, kind = str(doc.get("apiVersion", "")), doc.get("kind")
-            group = api.rsplit("/", 1)[0] if "/" in api else ""
-            if (group, kind) not in GUARDED:
+            if not any(repo.is_kind(doc, group, kind) for group, kind in GUARDED):
                 continue
             meta = doc.get("metadata") or {}
-            parts = [kind, meta.get("namespace"), meta.get("name")]
+            parts = [doc["kind"], meta.get("namespace"), meta.get("name")]
             objects["/".join(str(p) for p in parts if p)] = path
     return objects
 
@@ -119,17 +104,25 @@ def generated_folders(paths):
     return apps
 
 
-def allowed(root, base):
+def allow_delete_trailers(root, base):
     """Return the Allow-Delete trailer values of every commit from base to HEAD."""
     out = git(root, "log", f"--format=%(trailers:key={TRAILER},valueonly)", f"{base}..HEAD")
     return {line.strip() for line in out.splitlines() if line.strip()}
 
 
+def has_commit(root, rev):
+    try:
+        git(root, "cat-file", "-e", f"{rev}^{{commit}}")
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
 def main():
-    root, base = parse_args()
-    found = subprocess.run(["git", "-C", root, "cat-file", "-e", f"{base}^{{commit}}"],
-                           capture_output=True)
-    if found.returncode:
+    args = repo.parse_args(__doc__, ("--base", {"required": True,
+                                                "help": "revision to compare HEAD with"}))
+    root, base = args.root, args.base
+    if not has_commit(root, base):
         print(f"Base revision {base} is not in this clone; "
               "fetch the full history (GIT_DEPTH: 0, fetch-depth: 0).")
         return 1
@@ -144,7 +137,7 @@ def main():
         if gone:
             deleted[app] = (f"the Kustomizations Flux generates for {', '.join(gone)} "
                             "prune everything they applied")
-    allow = allowed(root, base)
+    allow = allow_delete_trailers(root, base)
     fail = 0
     for key in sorted(deleted):
         if key in allow:

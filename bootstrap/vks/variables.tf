@@ -58,6 +58,16 @@ variable "git_repo_url" {
   description = "Fleet Git repository URL for Flux sync. Set per GitLab instance, never committed."
 }
 
+variable "storage_class" {
+  type        = string
+  description = "StorageClass for the cluster's PVCs: source-controller's storage (FluxInstance spec.storage.class) and, as STORAGE_CLASS in flux-runtime-info, every app volume. VKS: workloadsgeneric-latebinding (set in .gitlab-ci.yml); the kind lab: standard. No default, so a cluster never gets another environment's class."
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", var.storage_class))
+    error_message = "storage_class must be a StorageClass name, e.g. workloadsgeneric-latebinding."
+  }
+}
+
 variable "gitlab_deploy_token_username" {
   type      = string
   sensitive = true

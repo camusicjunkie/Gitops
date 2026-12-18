@@ -3,3 +3,17 @@ kind: Kustomization
 resources:
   - pvc.yaml
   - cronjob.yaml
+  - job.yaml
+
+# The run-once Job uses the CronJob's pod template, so only the CronJob is edited.
+replacements:
+  - source:
+      kind: CronJob
+      name: mysql-backup
+      fieldPath: spec.jobTemplate.spec.template
+    targets:
+      - select:
+          kind: Job
+          name: mysql-backup-apply
+        fieldPaths:
+          - spec.template

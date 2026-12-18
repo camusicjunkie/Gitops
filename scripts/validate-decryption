@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Fail on any Flux Kustomization that reads this repo and does not set spec.decryption.
+
+A Kustomization reads this repo when its sourceRef is GitRepository flux-system or an
+ExternalArtifact (the apps and components ArtifactGenerators pack this repo's folders).
+Each one sets spec.decryption, whether or not its path holds a Secret today, so a Secret
+added later is decrypted instead of applied as SOPS ciphertext. Kustomizations from other
+repos, such as the management cluster's devcontainer, are not checked.
+Usage: python scripts/validate-decryption [--root <folder>], or scripts/validate-decryption
+on Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder,
+or the repo at --root.
+"""
+import sys
+
+import yaml
+
+import repo
+
+FLUX_KUSTOMIZE = "kustomize.toolkit.fluxcd.io/"
+
+
+def is_flux_kustomization(doc):
+    return (isinstance(doc, dict) and doc.get("kind") == "Kustomization"
+            and str(doc.get("apiVersion", "")).startswith(FLUX_KUSTOMIZE))
+
+
+def reads_this_repo(spec):
+    source = spec.get("sourceRef") or {}
+    if source.get("kind") == "ExternalArtifact":
+        return True
+    return source.get("kind") == "GitRepository" and source.get("name") == "flux-system"
+
+
+def kustomizations(doc):
+    """Yield (label, Kustomization) for a document that is one, or for each one a ResourceSet
+    template lists. The template is read as written, not rendered, so names may hold << inputs >>.
+    Patches are strings, so a patch target named _ is never yielded."""
+    if is_flux_kustomization(doc):
+        yield f"Kustomization {doc['metadata']['name']}", doc
+    elif isinstance(doc, dict) and doc.get("kind") == "ResourceSet":
+        for res in (doc.get("spec") or {}).get("resources") or []:
+            if is_flux_kustomization(res):
+                yield (f"ResourceSet {doc['metadata']['name']}: "
+                       f"Kustomization {res['metadata']['name']}"), res
+
+
+def patch_sets_decryption(text):
+    """Whether a patch string sets /spec/decryption: a JSON6902 add or replace op, or a
+    strategic merge patch with spec.decryption."""
+    try:
+        patch = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return False
+    if isinstance(patch, list):
+        return any(isinstance(op, dict) and op.get("op") in ("add", "replace")
+                   and op.get("path") == "/spec/decryption" and op.get("value")
+                   for op in patch)
+    return isinstance(patch, dict) and bool((patch.get("spec") or {}).get("decryption"))
+
+
+def root_kustomization_problems(doc):
+    """Yield a label for a FluxInstance that syncs from Git but whose kustomize patches do
+    not set spec.decryption on the root flux-system Kustomization it generates."""
+    if not (isinstance(doc, dict) and doc.get("kind") == "FluxInstance"):
+        return
+    spec = doc.get("spec") or {}
+    if (spec.get("sync") or {}).get("kind") != "GitRepository":
+        return
+    patches = (spec.get("kustomize") or {}).get("patches") or []
+    if not any((p.get("target") or {}).get("kind") == "Kustomization"
+               and (p.get("target") or {}).get("name") == "flux-system"
+               and patch_sets_decryption(p.get("patch") or "")
+               for p in patches if isinstance(p, dict)):
+        yield f"FluxInstance {doc['metadata']['name']}: Kustomization flux-system"
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    fail = 0
+    for path in repo.yaml_files(root, skip=repo.SKIP_DIRS):
+        docs = repo.load_all(root, path)
+        if docs is None:
+            fail = 1
+            continue
+        for doc in docs:
+            for label in root_kustomization_problems(doc):
+                print(f"No spec.decryption: {path}: {label}")
+                fail = 1
+            for label, ks in kustomizations(doc):
+                spec = ks.get("spec") or {}
+                if reads_this_repo(spec) and not spec.get("decryption"):
+                    print(f"No spec.decryption: {path}: {label}")
+                    fail = 1
+    if not fail:
+        print("Every Flux Kustomization this repo is the source of sets spec.decryption.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,27 @@
+# Flux Operator Helm values for every cluster. Two readers, one file:
+# - bootstrap/vks/main.tf renders it with templatefile() for the bootstrap
+#   install, so ${HARBOR_HOST} and ${HARBOR_PROJECT} are its only variables;
+# - kustomization.yaml turns it into the flux-operator-values ConfigMap, which
+#   the flux-operator HelmRelease reads through valuesFrom after postBuild
+#   substitutes the variables.
+# Keep anything else (such as web.*, which needs Keycloak) in resourceset.yaml.
+
+# The image `flux operator distro mirror` copied next to the chart.
+image:
+  repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator
+  pullSecrets:
+    - name: harbor-pull
+# The operator pulls OCI artifacts from Harbor, so it trusts the Harbor CA
+# (managed secret harbor-ca). Go still loads the system roots from
+# /etc/ssl/certs.
+extraVolumes:
+  - name: harbor-ca
+    secret:
+      secretName: harbor-ca
+extraVolumeMounts:
+  - name: harbor-ca
+    mountPath: /etc/harbor-ca
+    readOnly: true
+extraEnvs:
+  - name: SSL_CERT_FILE
+    value: /etc/harbor-ca/ca.crt

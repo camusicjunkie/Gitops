@@ -96,7 +96,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["clusters/demo: 1 roots and 1 ResourceSets render to 2 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 2 valid objects."])
         self.assertEqual(code, 0)
 
     def test_inputs_from_come_from_the_generator_folders(self):
@@ -168,7 +168,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script("--out", out.replace(os.sep, "/"))
 
-        self.assertEqual(lines, ["clusters/demo: 1 roots and 1 ResourceSets render to 5 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 5 valid objects."])
         self.assertEqual(code, 0)
         with open(os.path.join(out, "demo.yaml"), encoding="utf-8") as f:
             rendered = f.read()
@@ -207,7 +207,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script("--out", out.replace(os.sep, "/"))
 
-        self.assertEqual(lines[0], "clusters/demo: 1 roots and 1 ResourceSets render to 3 valid objects.")
+        self.assertEqual(lines[0], "clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 3 valid objects.")
         self.assertEqual(lines[1], "clusters/other: flux envsubst clusters/other failed:")
         self.assertRegex("\n".join(lines[2:]), r"APPS_SUBDOMAIN")
         self.assertEqual(code, 1)
@@ -256,7 +256,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["clusters/demo: 2 roots and 1 ResourceSets render to 4 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 2 roots, 1 ResourceSets and 0 generated Kustomizations render to 4 valid objects."])
         self.assertEqual(code, 0)
 
     def test_sops_secrets_and_allowed_kinds_skip_other_missing_schemas_fail(self):
@@ -308,6 +308,161 @@ class ValidateRendered(unittest.TestCase):
         self.assertRegex(report, r"kustomize\.toolkit\.fluxcd\.io/v2/Kustomization/flux-system/typo is invalid")
         self.assertNotIn("Secret", report)
         self.assertNotIn("AuthorizationPolicy", report)
+        self.assertEqual(code, 1)
+
+    def write_component_cluster(self):
+        """A cluster whose ResourceSet makes a <component>-configs Kustomization on the
+        component's ExternalArtifact, as shared/resourcesets/configs.yaml does."""
+        self.write("clusters/demo/kustomization.yaml", """
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - generator.yaml
+              - provider.yaml
+              - resourceset.yaml
+        """)
+        self.write("clusters/demo/generator.yaml", """
+            apiVersion: source.extensions.fluxcd.io/v1beta1
+            kind: ArtifactGenerator
+            metadata:
+              name: components
+              namespace: flux-system
+            spec:
+              sources:
+                - alias: repo
+                  kind: GitRepository
+                  name: flux-system
+              commonMetadata:
+                labels:
+                  app.kubernetes.io/part-of: components
+              pathPattern: "@repo/apps/{component}/controllers"
+              artifacts:
+                - name: "component-{component}"
+                  originRevision: "@repo"
+                  copy:
+                    - from: "@repo/apps/{component}/controllers/**"
+                      to: "@artifact/controllers/"
+                    - from: "@repo/apps/{component}/configs/**"
+                      to: "@artifact/configs/"
+        """)
+        self.write("clusters/demo/provider.yaml", """
+            apiVersion: fluxcd.controlplane.io/v1
+            kind: ResourceSetInputProvider
+            metadata:
+              name: components
+              namespace: flux-system
+            spec:
+              type: ExternalArtifact
+              selectors:
+                - matchLabels:
+                    app.kubernetes.io/part-of: components
+        """)
+        self.write("clusters/demo/resourceset.yaml", """
+            apiVersion: fluxcd.controlplane.io/v1
+            kind: ResourceSet
+            metadata:
+              name: component-configs
+              namespace: flux-system
+            spec:
+              inputsFrom:
+                - kind: ResourceSetInputProvider
+                  name: components
+              resources:
+                - apiVersion: kustomize.toolkit.fluxcd.io/v1
+                  kind: Kustomization
+                  metadata:
+                    name: << inputs.component >>-configs
+                    namespace: flux-system
+                  spec:
+                    interval: 1h
+                    prune: true
+                    sourceRef:
+                      kind: ExternalArtifact
+                      name: << inputs.name >>
+                    path: ./configs
+                    postBuild:
+                      substituteFrom:
+                        - kind: ConfigMap
+                          name: flux-runtime-info
+                    patches:
+                      - target:
+                          kind: ConfigMap
+                        patch: |
+                          apiVersion: v1
+                          kind: ConfigMap
+                          metadata:
+                            name: _
+                            labels:
+                              patched: "yes"
+        """)
+        self.write("apps/demo/controllers/kustomization.yaml", "resources: []\n")
+        self.write("apps/demo/configs/kustomization.yaml", KUSTOMIZATION.replace(
+            "resourceset.yaml", "configmap.yaml"))
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            data:
+              host: ${HARBOR_HOST}
+        """)
+
+    def test_renders_the_folders_generated_kustomizations_apply(self):
+        self.write_component_cluster()
+        out = os.path.join(self.root, "out")
+
+        code, lines = self.run_script("--out", out.replace(os.sep, "/"))
+
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 1 generated "
+                                 "Kustomizations render to 5 valid objects."])
+        self.assertEqual(code, 0)
+        with open(os.path.join(out, "demo.yaml"), encoding="utf-8") as f:
+            rendered = f.read()
+        # Built as the Kustomization builds it: its patches, its labels, its substitution.
+        self.assertIn("host: harbor.example.internal\n", rendered)
+        self.assertIn("patched: \"yes\"", rendered)
+        self.assertIn("kustomize.toolkit.fluxcd.io/name: demo-configs", rendered)
+        # flux build rewrites the kustomization.yaml it builds; the repo's stays as written.
+        with open(os.path.join(self.root, "apps/demo/configs/kustomization.yaml"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), textwrap.dedent(KUSTOMIZATION.replace(
+                "resourceset.yaml", "configmap.yaml")).lstrip())
+
+    def test_typo_in_a_generated_kustomizations_folder_fails(self):
+        self.write_component_cluster()
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            dataa:
+              host: ${HARBOR_HOST}
+        """)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines[0], "clusters/demo: the rendered objects do not match their schemas:")
+        self.assertRegex("\n".join(lines[1:]), r"v1/ConfigMap/demo/settings is invalid")
+        self.assertEqual(code, 1)
+
+    def test_unknown_variable_in_a_generated_kustomizations_folder_fails(self):
+        self.write_component_cluster()
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            data:
+              host: ${NO_SUCH_SETTING}
+        """)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines[0], "clusters/demo: Kustomization flux-system/demo-configs "
+                                   "(apps/demo/configs) does not build:")
+        self.assertRegex("\n".join(lines[1:]), r"NO_SUCH_SETTING")
         self.assertEqual(code, 1)
 
     def test_template_typo_fails_on_the_rendered_object(self):

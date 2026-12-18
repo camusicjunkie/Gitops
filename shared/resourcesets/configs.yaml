@@ -15,6 +15,13 @@ spec:
       name: component-controllers
       namespace: flux-system
       ready: true
+    # Waits for the provider's first export, as in controllers.yaml.
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: components
+      namespace: flux-system
+      ready: true
+      readyExpr: has(status.lastExportedRevision)
   wait: true
   inputsFrom:
     - kind: ResourceSetInputProvider
@@ -30,6 +37,9 @@ spec:
         retryInterval: 2m
         timeout: 10m
         prune: true
+        # Keeps the configs, such as the keycloak-db Cluster, when this
+        # Kustomization is deleted (ADR 0005).
+        deletionPolicy: Orphan
         wait: true
         # kstatus counts these CRs as current before they are Ready, so wait
         # would not cover the database or Keycloak.

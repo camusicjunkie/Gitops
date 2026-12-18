@@ -73,11 +73,12 @@ d:/Gitops/
 │   ├── vks/                            # VKS/CAPI OpenTofu bootstrap (HTTP state, Harbor, SOPS, runtime info)
 │   │   ├── main.tf
 │   │   └── variables.tf
+│   ├── fluxoperatorversion             # Flux Operator release, read by vks/ and mirror/mirror.sh
 │   ├── mirror/                         # flux mirror configs (hosts.yaml, platform.yaml, mirror.sh)
 │   └── supervisor/                     # vSphere Supervisor ServiceAccount, RBAC, and kubeconfig generator
 │
 ├── shared/                             # Shared ResourceSets, Notifications & Webhook Receiver
-│   ├── resourcesets/                   # generators/, rsip/, namespaces.yaml, controllers.yaml, configs.yaml, apps.yaml, operator.yaml
+│   ├── resourcesets/                   # generators/, rsip/, namespaces.yaml, controllers.yaml, configs.yaml, apps.yaml, operator/ (ResourceSet + values.yaml shared with bootstrap/vks)
 │   ├── notifications/                  # gitlab/ Provider, Secret, and Alert
 │   └── receiver/                       # GitLab push webhook Receiver, Secret, and HTTPRoute
 │

@@ -44,7 +44,7 @@ Run [`mirror.sh`](mirror.sh) with the desired scope (`distro`, `inventory`, or `
 ./mirror.sh inventory
 ```
 
-`flux operator distro mirror` brings every Flux image and chart: the controllers, the `flux-operator` image and chart, and the `flux-instance` chart. To pin the Flux distribution stream (defaults to `2.10.x`) or the Flux Operator release (defaults to `0.64.0`, which must equal `bootstrap/vks`'s `flux_operator_version`):
+`flux operator distro mirror` brings every Flux image and chart: the controllers, the `flux-operator` image and chart, and the `flux-instance` chart. To pin the Flux distribution stream (defaults to `2.10.x`) or the Flux Operator release (defaults to the version in `bootstrap/fluxoperatorversion`, which `bootstrap/vks` also reads as `flux_operator_version`'s default; bump the release in that file):
 
 ```bash
 FLUX_VERSION=2.10.x FLUX_OPERATOR_VERSION=0.64.0 ./mirror.sh distro

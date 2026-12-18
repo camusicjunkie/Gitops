@@ -20,6 +20,9 @@ locals {
   cluster_env   = local.cluster_parts[1]
   cluster_color = local.cluster_parts[2]
 
+  # The release bootstrap/mirror/mirror.sh mirrors, unless the variable pins one.
+  flux_operator_version = coalesce(var.flux_operator_version, trimspace(file("${path.root}/../fluxoperatorversion")))
+
   harbor_dockerconfigjson = jsonencode({
     auths = {
       (var.harbor_host) = {
@@ -90,19 +93,12 @@ module "flux_operator_bootstrap" {
   gitops_resources = {
     operator_chart = {
       repository = "${var.harbor_host}/${var.harbor_project}/${var.harbor_operator_chart}"
-      version    = var.flux_operator_version
-      # The image `flux operator distro mirror` copied next to the chart, and
-      # trust in the Harbor CA (managed secret harbor-ca) for the OCI artifacts
-      # the operator pulls from Harbor; Go still loads the system roots from
-      # /etc/ssl/certs. Keep in step with shared/resourcesets/operator.yaml.
-      values_yaml = yamlencode({
-        image = {
-          repository  = "${var.harbor_host}/${var.harbor_project}/flux/flux-operator"
-          pullSecrets = [{ name = "harbor-pull" }]
-        }
-        extraVolumes      = [{ name = "harbor-ca", secret = { secretName = "harbor-ca" } }]
-        extraVolumeMounts = [{ name = "harbor-ca", mountPath = "/etc/harbor-ca", readOnly = true }]
-        extraEnvs         = [{ name = "SSL_CERT_FILE", value = "/etc/harbor-ca/ca.crt" }]
+      version    = local.flux_operator_version
+      # The Harbor image and Harbor CA values, the same file the flux-operator
+      # HelmRelease reads through the flux-operator-values ConfigMap.
+      values_yaml = templatefile("${path.root}/../../shared/resourcesets/operator/values.yaml", {
+        HARBOR_HOST    = var.harbor_host
+        HARBOR_PROJECT = var.harbor_project
       })
     }
     instance_yaml = templatefile("${path.root}/../../clusters/${local.cluster_env}/flux-system/fluxinstance.yaml", {

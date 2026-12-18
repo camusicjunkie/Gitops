@@ -113,6 +113,17 @@ validate-resourcesets:
   script:
     - scripts/validate-resourcesets
 
+# Removed or renamed HelmReleases, Kustomizations, ResourceSets and stateful objects, against
+# the MR's merge base. Merge requests only: an Allow-Delete trailer in the MR lets one through.
+validate-deletions:
+  extends: .validate-scripts
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0                      # the merge base and every MR commit's trailers
+  script:
+    - scripts/validate-deletions --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
 # Fixture tests for the scripts: each builds small repos and runs a script with --root.
 test-scripts:
   extends: .validate-scripts

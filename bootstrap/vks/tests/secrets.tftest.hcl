@@ -17,6 +17,7 @@ variables {
   network_domain               = "corp.example.test"
   harbor_host                  = "harbor.example.test"
   git_repo_url                 = "https://gitlab.example.test/platform/gitops.git"
+  storage_class                = "standard"
   gitlab_deploy_token_username = "deploy-user"
   gitlab_deploy_token          = "deploy-token"
   harbor_robot_username        = "robot-bootstrap"

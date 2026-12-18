@@ -46,7 +46,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
 
 Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 
-1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, and `GIT_REPO_URL`.
+1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, `GIT_REPO_URL`, and `STORAGE_CLASS`. The bootstrap also renders `STORAGE_CLASS` into the `FluxInstance` (`spec.storage.class`, source-controller's volume), and every app PVC names it: `standard` on the kind lab, `workloadsgeneric-latebinding` on VKS (`TF_VAR_storage_class` in `.gitlab-ci.yml`). Both are `WaitForFirstConsumer` classes, so a PVC no Pod mounts stays `Pending` and fails its Kustomization's health check: give a volume that only a CronJob mounts a run-once Job, as `apps/stigman/app/mysql/backup/job.yaml` does.
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
 3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN`, `CLUSTER_ISSUER`, `MTLS_MODE`, and `KYVERNO_VALIDATION_ACTION`.
 4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.

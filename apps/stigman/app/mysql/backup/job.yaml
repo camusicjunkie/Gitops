@@ -1,0 +1,31 @@
+# mysql-backup, run once as soon as Flux applies it, as keycloak-config-cli-apply
+# does for the realm. The CronJob alone leaves the mysql-backup PVC unmounted
+# until 02:00, and a WaitForFirstConsumer class (kind's standard, VKS's
+# workloadsgeneric-latebinding) keeps an unmounted PVC Pending, so the stigman
+# Kustomization's health check would time out on a new cluster (#87). This Job
+# is the PVC's first consumer, and it takes a first backup.
+#
+# spec.template is copied from the CronJob by the replacement in
+# kustomization.yaml, so the two never drift. An image bump changes this Job's
+# template, and the force annotation makes Flux delete and recreate the
+# immutable Job, which takes another backup (the CronJob keeps the last 7).
+#
+# The stigman Kustomization waits for this Job to complete, so a failed dump
+# shows as stigman not Ready.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mysql-backup-apply
+  namespace: stigman
+  labels:
+    app: mysql
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: Enabled
+spec:
+  # MySQL is applied in the same Kustomization and may still be starting; the
+  # retries' backoff (10s, 20s, ... 320s) outlasts its first start.
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers: [] # replaced by the CronJob's pod template

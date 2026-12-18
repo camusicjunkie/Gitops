@@ -32,6 +32,60 @@ locals {
       }
     }
   })
+
+  # Every Secret the module writes into flux-system, and when a cluster gets
+  # it. A management cluster gets the three token Secrets whose token is set.
+  # yamlencode does the quoting, so a value reaches the Secret as given. The
+  # PEM values keep the form a YAML block scalar gave them: trimmed, one
+  # trailing newline.
+  is_management = local.cluster_env == "management"
+  managed_secrets = {
+    flux-system = {
+      create = true
+      type   = "Opaque"
+      data   = { username = var.gitlab_deploy_token_username, password = var.gitlab_deploy_token }
+    }
+    harbor-pull = {
+      create = true
+      type   = "kubernetes.io/dockerconfigjson"
+      data   = { ".dockerconfigjson" = local.harbor_dockerconfigjson }
+    }
+    harbor-ca = {
+      create = true
+      type   = "Opaque"
+      data   = { "ca.crt" = "${trimspace(var.harbor_ca)}\n" }
+    }
+    image-automation-push = {
+      create = local.is_management && var.image_automation_git_token != ""
+      type   = "Opaque"
+      data   = { username = var.image_automation_git_token_username, password = var.image_automation_git_token }
+    }
+    devcontainer-git = {
+      create = local.is_management && var.devcontainer_deploy_token != ""
+      type   = "Opaque"
+      data   = { username = var.devcontainer_deploy_token_username, password = var.devcontainer_deploy_token }
+    }
+    devcontainer-git-push = {
+      create = local.is_management && var.devcontainer_push_token != ""
+      type   = "Opaque"
+      data   = { username = var.devcontainer_push_token_username, password = var.devcontainer_push_token }
+    }
+    sops-age = {
+      create = var.sops_age_key != ""
+      type   = "Opaque"
+      data   = { "age.agekey" = "${trimspace(var.sops_age_key)}\n" }
+    }
+  }
+
+  managed_secrets_yaml = join("---\n", [
+    for name, secret in local.managed_secrets : yamlencode({
+      apiVersion = "v1"
+      kind       = "Secret"
+      metadata   = { name = name }
+      type       = secret.type
+      stringData = secret.data
+    }) if secret.create
+  ])
 }
 
 provider "kubernetes" {
@@ -110,112 +164,38 @@ module "flux_operator_bootstrap" {
   }
 
   managed_resources = {
-    secrets_yaml = <<-YAML
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: flux-system
-      type: Opaque
-      stringData:
-        username: '${replace(var.gitlab_deploy_token_username, "'", "''")}'
-        password: '${replace(var.gitlab_deploy_token, "'", "''")}'
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-pull
-      type: kubernetes.io/dockerconfigjson
-      stringData:
-        .dockerconfigjson: '${replace(local.harbor_dockerconfigjson, "'", "''")}'
-      ${local.cluster_env == "management" && var.image_automation_git_token != "" ? <<-PUSH
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: image-automation-push
-      type: Opaque
-      stringData:
-        username: '${replace(var.image_automation_git_token_username, "'", "''")}'
-        password: '${replace(var.image_automation_git_token, "'", "''")}'
-      PUSH
-    : ""}
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: harbor-ca
-      type: Opaque
-      stringData:
-        ca.crt: |
-          ${indent(4, trimspace(var.harbor_ca))}
-      ${local.cluster_env == "management" && var.devcontainer_deploy_token != "" ? <<-DEVC
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: devcontainer-git
-      type: Opaque
-      stringData:
-        username: '${replace(var.devcontainer_deploy_token_username, "'", "''")}'
-        password: '${replace(var.devcontainer_deploy_token, "'", "''")}'
-      DEVC
-    : ""}
-      ${local.cluster_env == "management" && var.devcontainer_push_token != "" ? <<-DEVCPUSH
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: devcontainer-git-push
-      type: Opaque
-      stringData:
-        username: '${replace(var.devcontainer_push_token_username, "'", "''")}'
-        password: '${replace(var.devcontainer_push_token, "'", "''")}'
-      DEVCPUSH
-    : ""}
-      ${var.sops_age_key != "" ? <<-SOPS
-      ---
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: sops-age
-      type: Opaque
-      stringData:
-        age.agekey: |
-          ${indent(4, trimspace(var.sops_age_key))}
-      SOPS
-  : ""}
-    YAML
+    secrets_yaml = local.managed_secrets_yaml
 
-  runtime_info = {
-    labels = {
-      "reconcile.fluxcd.io/watch" = "Enabled"
+    runtime_info = {
+      labels = {
+        "reconcile.fluxcd.io/watch" = "Enabled"
+      }
+      data = merge(
+        {
+          NETWORK_DOMAIN = var.network_domain
+          CLUSTER_NAME   = var.cluster_name
+          CLUSTER_ENV    = local.cluster_env
+          CLUSTER_COLOR  = local.cluster_color
+          HARBOR_HOST    = var.harbor_host
+          HARBOR_PROJECT = var.harbor_project
+          GIT_REPO_URL   = var.git_repo_url
+          STORAGE_CLASS  = var.storage_class
+        },
+        local.is_management ? {
+          DEVCONTAINER_REPO_URL = var.devcontainer_repo_url
+          # Site Config for the Devcontainer Pods (k8scontainer's site-config),
+          # base64 so multi-line values survive substitution. Login shells source
+          # site.env, so values are single-quoted. Never empty: Flux
+          # substitutes after kustomize drops quotes, so "" would become null.
+          DEVCONTAINER_SITE_ENV_B64 = base64encode(join("", concat(
+            ["# Site Config from bootstrap (devcontainer_site_env)\n"],
+            [for k in sort(keys(var.devcontainer_site_env)) : "${k}='${replace(var.devcontainer_site_env[k], "'", "'\\''")}'\n"]
+          )))
+          DEVCONTAINER_SITE_CA_B64     = base64encode(coalesce(var.devcontainer_site_ca, var.harbor_ca))
+          DEVCONTAINER_GATEWAY_ADDRESS = var.devcontainer_gateway_address
+          DEVCONTAINER_POD_CIDR        = var.devcontainer_pod_cidr
+        } : {}
+      )
     }
-    data = merge(
-      {
-        NETWORK_DOMAIN = var.network_domain
-        CLUSTER_NAME   = var.cluster_name
-        CLUSTER_ENV    = local.cluster_env
-        CLUSTER_COLOR  = local.cluster_color
-        HARBOR_HOST    = var.harbor_host
-        HARBOR_PROJECT = var.harbor_project
-        GIT_REPO_URL   = var.git_repo_url
-        STORAGE_CLASS  = var.storage_class
-      },
-      local.cluster_env == "management" ? {
-        DEVCONTAINER_REPO_URL = var.devcontainer_repo_url
-        # Site Config for the Devcontainer Pods (k8scontainer's site-config),
-        # base64 so multi-line values survive substitution. Login shells source
-        # site.env, so values are single-quoted. Never empty: Flux
-        # substitutes after kustomize drops quotes, so "" would become null.
-        DEVCONTAINER_SITE_ENV_B64 = base64encode(join("", concat(
-          ["# Site Config from bootstrap (devcontainer_site_env)\n"],
-          [for k in sort(keys(var.devcontainer_site_env)) : "${k}='${replace(var.devcontainer_site_env[k], "'", "'\\''")}'\n"]
-        )))
-        DEVCONTAINER_SITE_CA_B64     = base64encode(coalesce(var.devcontainer_site_ca, var.harbor_ca))
-        DEVCONTAINER_GATEWAY_ADDRESS = var.devcontainer_gateway_address
-        DEVCONTAINER_POD_CIDR        = var.devcontainer_pod_cidr
-      } : {}
-    )
   }
-}
 }

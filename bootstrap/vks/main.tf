@@ -105,6 +105,7 @@ module "flux_operator_bootstrap" {
       HARBOR_HOST    = var.harbor_host
       HARBOR_PROJECT = var.harbor_project
       GIT_REPO_URL   = var.git_repo_url
+      STORAGE_CLASS  = var.storage_class
     })
   }
 
@@ -198,6 +199,7 @@ module "flux_operator_bootstrap" {
         HARBOR_HOST    = var.harbor_host
         HARBOR_PROJECT = var.harbor_project
         GIT_REPO_URL   = var.git_repo_url
+        STORAGE_CLASS  = var.storage_class
       },
       local.cluster_env == "management" ? {
         DEVCONTAINER_REPO_URL = var.devcontainer_repo_url

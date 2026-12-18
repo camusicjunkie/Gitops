@@ -54,7 +54,8 @@ metadata:
   name: db
 """
 
-PASS = "Every apps/ folder follows the folder rules."
+PASS = ("Every apps/ folder follows the folder rules, and every PersistentVolumeClaim and "
+        "CNPG Cluster sets kustomize.toolkit.fluxcd.io/prune: disabled.")
 
 
 class ValidateFolders(unittest.TestCase):
@@ -188,6 +189,16 @@ class ValidateFolders(unittest.TestCase):
         # A Cluster of another API group, such as Cluster API's, holds no data.
         self.write("apps/plain/configs/capi.yaml", CNPG_CLUSTER.replace("postgresql.cnpg.io/v1",
                                                                        "cluster.x-k8s.io/v1beta1"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
+
+    def test_data_objects_in_bootstrap_and_docs_are_not_checked(self):
+        # bootstrap/ is applied by hand and docs/ holds examples: neither reaches Flux.
+        self.write("bootstrap/vks/pvc.yaml", PVC)
+        self.write("docs/examples/database.yaml", CNPG_CLUSTER)
 
         code, lines = self.run_script()
 

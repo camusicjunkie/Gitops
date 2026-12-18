@@ -16,12 +16,8 @@ import yaml
 
 import repo
 
-FLUX_KUSTOMIZE = "kustomize.toolkit.fluxcd.io/"
-
-
 def is_flux_kustomization(doc):
-    return (isinstance(doc, dict) and doc.get("kind") == "Kustomization"
-            and str(doc.get("apiVersion", "")).startswith(FLUX_KUSTOMIZE))
+    return repo.is_kind(doc, "kustomize.toolkit.fluxcd.io", "Kustomization")
 
 
 def reads_this_repo(spec):
@@ -37,7 +33,7 @@ def kustomizations(doc):
     Patches are strings, so a patch target named _ is never yielded."""
     if is_flux_kustomization(doc):
         yield f"Kustomization {doc['metadata']['name']}", doc
-    elif isinstance(doc, dict) and doc.get("kind") == "ResourceSet":
+    elif repo.is_kind(doc, "fluxcd.controlplane.io", "ResourceSet"):
         for res in (doc.get("spec") or {}).get("resources") or []:
             if is_flux_kustomization(res):
                 yield (f"ResourceSet {doc['metadata']['name']}: "
@@ -61,7 +57,7 @@ def patch_sets_decryption(text):
 def root_kustomization_problems(doc):
     """Yield a label for a FluxInstance that syncs from Git but whose kustomize patches do
     not set spec.decryption on the root flux-system Kustomization it generates."""
-    if not (isinstance(doc, dict) and doc.get("kind") == "FluxInstance"):
+    if not repo.is_kind(doc, "fluxcd.controlplane.io", "FluxInstance"):
         return
     spec = doc.get("spec") or {}
     if (spec.get("sync") or {}).get("kind") != "GitRepository":
@@ -77,20 +73,18 @@ def root_kustomization_problems(doc):
 def main():
     root = repo.parse_root(__doc__)
     fail = 0
-    for path in repo.yaml_files(root, skip=repo.SKIP_DIRS):
-        docs = repo.load_all(root, path)
-        if docs is None:
+    for path, doc in repo.documents(root, skip=repo.SKIP_DIRS):
+        if doc is None:
             fail = 1
             continue
-        for doc in docs:
-            for label in root_kustomization_problems(doc):
+        for label in root_kustomization_problems(doc):
+            print(f"No spec.decryption: {path}: {label}")
+            fail = 1
+        for label, ks in kustomizations(doc):
+            spec = ks.get("spec") or {}
+            if reads_this_repo(spec) and not spec.get("decryption"):
                 print(f"No spec.decryption: {path}: {label}")
                 fail = 1
-            for label, ks in kustomizations(doc):
-                spec = ks.get("spec") or {}
-                if reads_this_repo(spec) and not spec.get("decryption"):
-                    print(f"No spec.decryption: {path}: {label}")
-                    fail = 1
     if not fail:
         print("Every Flux Kustomization this repo is the source of sets spec.decryption.")
     return fail

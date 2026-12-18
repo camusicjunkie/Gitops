@@ -15,7 +15,7 @@ import sys
 
 import repo
 
-API = "fluxcd.controlplane.io/v1"
+GROUP = "fluxcd.controlplane.io"
 PROVIDER = "ResourceSetInputProvider"
 READY_EXPR = "has(status.lastExportedRevision)"
 
@@ -23,23 +23,18 @@ READY_EXPR = "has(status.lastExportedRevision)"
 def resourcesets(root):
     """Yield (path, ResourceSet) for every ResourceSet in the repo, or (path, None) for a
     file that cannot be parsed."""
-    for path in repo.yaml_files(root, skip=repo.SKIP_DIRS):
-        docs = repo.load_all(root, path)
-        if docs is None:
-            yield path, None
-            continue
-        for doc in docs:
-            if isinstance(doc, dict) and doc.get("kind") == "ResourceSet":
-                yield path, doc
+    for path, doc in repo.documents(root, skip=repo.SKIP_DIRS):
+        if doc is None or repo.is_kind(doc, GROUP, "ResourceSet"):
+            yield path, doc
 
 
-def guarded(rset, provider):
+def waits_for_export(rset, provider):
     """True when rset depends on provider (in its own namespace) with the export guard."""
-    namespace = rset.get("metadata", {}).get("namespace")
-    return any(d.get("apiVersion") == API and d.get("kind") == PROVIDER
+    namespace = (rset.get("metadata") or {}).get("namespace")
+    return any(repo.is_kind(d, GROUP, PROVIDER)
                and d.get("name") == provider and d.get("namespace", namespace) == namespace
                and d.get("ready") is True and d.get("readyExpr") == READY_EXPR
-               for d in rset.get("spec", {}).get("dependsOn") or [])
+               for d in (rset.get("spec") or {}).get("dependsOn") or [])
 
 
 def main():
@@ -49,22 +44,21 @@ def main():
         if rset is None:
             fail = 1
             continue
-        name = rset.get("metadata", {}).get("name")
-        spec = rset.get("spec", {})
+        name = (rset.get("metadata") or {}).get("name")
+        spec = rset.get("spec") or {}
         providers = [s.get("name") for s in spec.get("inputsFrom") or [] if s.get("kind") == PROVIDER]
         for provider in providers:
-            if not guarded(rset, provider):
+            if not waits_for_export(rset, provider):
                 print(f"No export guard: {path}: ResourceSet {name} reads provider {provider}"
                       f" without a dependsOn on it with ready: true and readyExpr: {READY_EXPR}")
                 fail = 1
         if not providers:
             continue
         for obj in spec.get("resources") or []:
-            if (obj.get("kind") == "Kustomization"
-                    and str(obj.get("apiVersion", "")).startswith("kustomize.toolkit.fluxcd.io/")
+            if (repo.is_kind(obj, "kustomize.toolkit.fluxcd.io", "Kustomization")
                     and (obj.get("spec") or {}).get("deletionPolicy") != "Orphan"):
                 print(f"Not orphaned: {path}: ResourceSet {name} makes Kustomization"
-                      f" {obj.get('metadata', {}).get('name')} without deletionPolicy: Orphan")
+                      f" {(obj.get('metadata') or {}).get('name')} without deletionPolicy: Orphan")
                 fail = 1
     if not fail:
         print("Every provider-fed ResourceSet waits for its providers and orphans its Kustomizations.")

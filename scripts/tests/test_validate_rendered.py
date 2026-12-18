@@ -96,7 +96,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["clusters/demo: 1 roots and 1 ResourceSets render to 2 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 2 valid objects."])
         self.assertEqual(code, 0)
 
     def test_inputs_from_come_from_the_generator_folders(self):
@@ -168,7 +168,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script("--out", out.replace(os.sep, "/"))
 
-        self.assertEqual(lines, ["clusters/demo: 1 roots and 1 ResourceSets render to 5 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 5 valid objects."])
         self.assertEqual(code, 0)
         with open(os.path.join(out, "demo.yaml"), encoding="utf-8") as f:
             rendered = f.read()
@@ -207,7 +207,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script("--out", out.replace(os.sep, "/"))
 
-        self.assertEqual(lines[0], "clusters/demo: 1 roots and 1 ResourceSets render to 3 valid objects.")
+        self.assertEqual(lines[0], "clusters/demo: 1 roots, 1 ResourceSets and 0 generated Kustomizations render to 3 valid objects.")
         self.assertEqual(lines[1], "clusters/other: flux envsubst clusters/other failed:")
         self.assertRegex("\n".join(lines[2:]), r"APPS_SUBDOMAIN")
         self.assertEqual(code, 1)
@@ -256,7 +256,7 @@ class ValidateRendered(unittest.TestCase):
 
         code, lines = self.run_script()
 
-        self.assertEqual(lines, ["clusters/demo: 2 roots and 1 ResourceSets render to 4 valid objects."])
+        self.assertEqual(lines, ["clusters/demo: 2 roots, 1 ResourceSets and 0 generated Kustomizations render to 4 valid objects."])
         self.assertEqual(code, 0)
 
     def test_sops_secrets_and_allowed_kinds_skip_other_missing_schemas_fail(self):
@@ -310,6 +310,161 @@ class ValidateRendered(unittest.TestCase):
         self.assertNotIn("AuthorizationPolicy", report)
         self.assertEqual(code, 1)
 
+    def write_component_cluster(self):
+        """A cluster whose ResourceSet makes a <component>-configs Kustomization on the
+        component's ExternalArtifact, as shared/resourcesets/configs.yaml does."""
+        self.write("clusters/demo/kustomization.yaml", """
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - generator.yaml
+              - provider.yaml
+              - resourceset.yaml
+        """)
+        self.write("clusters/demo/generator.yaml", """
+            apiVersion: source.extensions.fluxcd.io/v1beta1
+            kind: ArtifactGenerator
+            metadata:
+              name: components
+              namespace: flux-system
+            spec:
+              sources:
+                - alias: repo
+                  kind: GitRepository
+                  name: flux-system
+              commonMetadata:
+                labels:
+                  app.kubernetes.io/part-of: components
+              pathPattern: "@repo/apps/{component}/controllers"
+              artifacts:
+                - name: "component-{component}"
+                  originRevision: "@repo"
+                  copy:
+                    - from: "@repo/apps/{component}/controllers/**"
+                      to: "@artifact/controllers/"
+                    - from: "@repo/apps/{component}/configs/**"
+                      to: "@artifact/configs/"
+        """)
+        self.write("clusters/demo/provider.yaml", """
+            apiVersion: fluxcd.controlplane.io/v1
+            kind: ResourceSetInputProvider
+            metadata:
+              name: components
+              namespace: flux-system
+            spec:
+              type: ExternalArtifact
+              selectors:
+                - matchLabels:
+                    app.kubernetes.io/part-of: components
+        """)
+        self.write("clusters/demo/resourceset.yaml", """
+            apiVersion: fluxcd.controlplane.io/v1
+            kind: ResourceSet
+            metadata:
+              name: component-configs
+              namespace: flux-system
+            spec:
+              inputsFrom:
+                - kind: ResourceSetInputProvider
+                  name: components
+              resources:
+                - apiVersion: kustomize.toolkit.fluxcd.io/v1
+                  kind: Kustomization
+                  metadata:
+                    name: << inputs.component >>-configs
+                    namespace: flux-system
+                  spec:
+                    interval: 1h
+                    prune: true
+                    sourceRef:
+                      kind: ExternalArtifact
+                      name: << inputs.name >>
+                    path: ./configs
+                    postBuild:
+                      substituteFrom:
+                        - kind: ConfigMap
+                          name: flux-runtime-info
+                    patches:
+                      - target:
+                          kind: ConfigMap
+                        patch: |
+                          apiVersion: v1
+                          kind: ConfigMap
+                          metadata:
+                            name: _
+                            labels:
+                              patched: "yes"
+        """)
+        self.write("apps/demo/controllers/kustomization.yaml", "resources: []\n")
+        self.write("apps/demo/configs/kustomization.yaml", KUSTOMIZATION.replace(
+            "resourceset.yaml", "configmap.yaml"))
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            data:
+              host: ${HARBOR_HOST}
+        """)
+
+    def test_renders_the_folders_generated_kustomizations_apply(self):
+        self.write_component_cluster()
+        out = os.path.join(self.root, "out")
+
+        code, lines = self.run_script("--out", out.replace(os.sep, "/"))
+
+        self.assertEqual(lines, ["clusters/demo: 1 roots, 1 ResourceSets and 1 generated "
+                                 "Kustomizations render to 5 valid objects."])
+        self.assertEqual(code, 0)
+        with open(os.path.join(out, "demo.yaml"), encoding="utf-8") as f:
+            rendered = f.read()
+        # Built as the Kustomization builds it: its patches, its labels, its substitution.
+        self.assertIn("host: harbor.example.internal\n", rendered)
+        self.assertIn("patched: \"yes\"", rendered)
+        self.assertIn("kustomize.toolkit.fluxcd.io/name: demo-configs", rendered)
+        # flux build rewrites the kustomization.yaml it builds; the repo's stays as written.
+        with open(os.path.join(self.root, "apps/demo/configs/kustomization.yaml"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), textwrap.dedent(KUSTOMIZATION.replace(
+                "resourceset.yaml", "configmap.yaml")).lstrip())
+
+    def test_typo_in_a_generated_kustomizations_folder_fails(self):
+        self.write_component_cluster()
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            dataa:
+              host: ${HARBOR_HOST}
+        """)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines[0], "clusters/demo: the rendered objects do not match their schemas:")
+        self.assertRegex("\n".join(lines[1:]), r"v1/ConfigMap/demo/settings is invalid")
+        self.assertEqual(code, 1)
+
+    def test_unknown_variable_in_a_generated_kustomizations_folder_fails(self):
+        self.write_component_cluster()
+        self.write("apps/demo/configs/configmap.yaml", """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: settings
+              namespace: demo
+            data:
+              host: ${NO_SUCH_SETTING}
+        """)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines[0], "clusters/demo: Kustomization flux-system/demo-configs "
+                                   "(apps/demo/configs) does not build:")
+        self.assertRegex("\n".join(lines[1:]), r"NO_SUCH_SETTING")
+        self.assertEqual(code, 1)
+
     def test_template_typo_fails_on_the_rendered_object(self):
         self.write("clusters/demo/kustomization.yaml", KUSTOMIZATION)
         self.write("clusters/demo/resourceset.yaml", INLINE.replace("""
@@ -323,6 +478,44 @@ class ValidateRendered(unittest.TestCase):
         self.assertEqual(lines[0], "clusters/demo: the rendered objects do not match their schemas:")
         self.assertRegex("\n".join(lines[1:]), r"v1/ConfigMap/flux-system/one is invalid")
         self.assertEqual(code, 1)
+
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def block(text, opener):
+    """The lines after the line starting with opener, up to its closing line at the same indent."""
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith(opener))
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    body = []
+    for line in lines[start + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(line)
+    return body
+
+
+class RuntimeInfoPlaceholders(unittest.TestCase):
+    """validate-rendered fakes flux-runtime-info, which bootstrap writes; the two lists of
+    keys must match. Needs no Flux tools, so it runs wherever the script tests run."""
+
+    def test_placeholders_match_the_keys_bootstrap_writes(self):
+        with open(os.path.join(REPO, "bootstrap", "vks", "main.tf"), encoding="utf-8") as f:
+            terraform = block(f.read(), "runtime_info = {")
+        written = set()
+        for line in block("\n".join(terraform), "data = merge("):
+            key = line.strip().split("=", 1)[0].strip()
+            if "=" in line and key.isidentifier() and key.isupper():
+                written.add(key)
+        with open(SCRIPT, encoding="utf-8") as f:
+            shell = block(f.read(), "runtime_info() {")
+        faked = {line.strip().split("=", 1)[0] for line in shell
+                 if "=" in line and line.strip().split("=", 1)[0].isidentifier()
+                 and line.strip().split("=", 1)[0].isupper()}
+
+        self.assertTrue(written, "no runtime_info data keys found in bootstrap/vks/main.tf")
+        self.assertEqual(faked, written)
 
 
 if __name__ == "__main__":

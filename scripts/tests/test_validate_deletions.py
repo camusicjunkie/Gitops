@@ -20,6 +20,42 @@ metadata:
 
 PASS = "No reconciler or stateful object is deleted."
 
+# What removing an app or component folder deletes, since the generated Kustomizations
+# orphan what they applied (ADR 0005, README "Retire an app").
+FOLDER_TAIL = (" (deletionPolicy: Orphan keeps their workloads and PVCs) and, for an app, its "
+               "ServiceAccounts, RoleBinding, allow-nothing and allow-same-namespace "
+               "AuthorizationPolicies and its harbor-ca and harbor-pull copies.")
+
+# The ArtifactGenerators as in shared/resourcesets/generators: apps/<app>/app, and a
+# component's controllers and configs, each packed for a generated Kustomization.
+GENERATORS = """
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: apps
+spec:
+  pathPattern: "@repo/apps/{app}/app"
+  artifacts:
+    - name: "app-{app}"
+      copy:
+        - from: "@repo/apps/{app}/app/**"
+          to: "@artifact/"
+---
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: components
+spec:
+  pathPattern: "@repo/apps/{component}/controllers"
+  artifacts:
+    - name: "component-{component}"
+      copy:
+        - from: "@repo/apps/{component}/controllers/**"
+          to: "@artifact/controllers/"
+        - from: "@repo/apps/{component}/configs/**"
+          to: "@artifact/configs/"
+"""
+
 
 class ValidateDeletions(unittest.TestCase):
     def setUp(self):
@@ -30,6 +66,7 @@ class ValidateDeletions(unittest.TestCase):
         self.git("config", "user.email", "test@example.com")
         self.git("config", "user.name", "Test")
         self.git("config", "commit.gpgsign", "false")
+        self.write("shared/resourcesets/generators/generators.yaml", GENERATORS)
 
     def git(self, *args):
         return subprocess.run(["git", "-C", self.root, *args], check=True,
@@ -195,8 +232,8 @@ class ValidateDeletions(unittest.TestCase):
         code, lines = self.run_script(base)
 
         self.assertEqual(lines, [
-            "Deletes apps/demo from the cluster (the Kustomizations Flux generates for "
-            "apps/demo/app, apps/demo/controllers prune everything they applied).",
+            "Removes apps/demo: Flux deletes the Kustomizations generated for "
+            "apps/demo/app, apps/demo/controllers" + FOLDER_TAIL,
             "  To allow it, add this trailer to a commit: Allow-Delete: apps/demo",
         ])
         self.assertEqual(code, 1)
@@ -210,8 +247,26 @@ class ValidateDeletions(unittest.TestCase):
 
         code, lines = self.run_script(base)
 
-        self.assertEqual(lines[0], "Deletes apps/demo from the cluster (the Kustomizations Flux "
-                                   "generates for apps/demo/configs prune everything they applied).")
+        self.assertEqual(lines[0], "Removes apps/demo: Flux deletes the Kustomizations generated "
+                                   "for apps/demo/configs" + FOLDER_TAIL)
+        self.assertEqual(code, 1)
+
+    def test_generated_folders_come_from_the_generators(self):
+        # A folder no generator packs has no Kustomization; one a generator packs has.
+        self.write("shared/resourcesets/generators/generators.yaml",
+                   GENERATORS.replace("{app}/app", "{app}/deploy"))
+        self.write("apps/demo/app/configmap.yaml", "apiVersion: v1\nkind: ConfigMap\n")
+        self.write("apps/demo/deploy/configmap.yaml", "apiVersion: v1\nkind: ConfigMap\n")
+        base = self.commit("base")
+        self.remove("apps/demo")
+        self.commit()
+
+        code, lines = self.run_script(base)
+
+        self.assertEqual([line for line in lines if line.startswith("Removes ")], [
+            "Removes apps/demo: Flux deletes the Kustomizations generated for "
+            "apps/demo/deploy" + FOLDER_TAIL,
+        ])
         self.assertEqual(code, 1)
 
     def test_trailer_allows_a_removed_app_folder(self):

@@ -6,8 +6,12 @@ or ResourceSet prunes everything it owned, and removing a PersistentVolumeClaim,
 Cluster or StatefulSet loses its data. This compares HEAD with --base and lists each
 such object, by kind/namespace/name, that is in --base and not in HEAD.
 
-The ResourceSets generate a Kustomization for each apps/<app>/app, controllers and configs
-folder, so removing one of those folders is flagged too, as apps/<app>.
+The ResourceSets generate a Kustomization for each apps/<app>/<folder> that the
+ArtifactGenerators in shared/resourcesets/generators match (app, controllers and configs),
+so removing one of those folders is flagged too, as apps/<app>. That Kustomization orphans
+what it applied, so workloads and PVCs stay, but the app's ServiceAccounts, RoleBinding,
+allow-nothing and allow-same-namespace AuthorizationPolicies and its harbor-ca and
+harbor-pull copies are deleted.
 
 An intended deletion passes with a trailer in any commit from --base to HEAD, one per
 object or app folder: "Allow-Delete: HelmRelease/stigman/stigman", "Allow-Delete: apps/demo".
@@ -35,9 +39,16 @@ GUARDED = {
     ("apps", "StatefulSet"),
 }
 
-# The apps/<app>/<folder> folders the ArtifactGenerators in shared/resourcesets/generators
-# match, each one turned into a Kustomization by a ResourceSet.
-GENERATED = ("app", "controllers", "configs")
+# The ArtifactGenerators whose apps/{<variable>}/<folder> pathPattern and copy sources name
+# the folders a ResourceSet turns into Kustomizations (app, controllers, configs today).
+GENERATORS = "shared/resourcesets/generators/"
+
+# What removing such a folder still deletes: the generated Kustomizations orphan what they
+# applied (deletionPolicy: Orphan, ADR 0005), but the apps and namespaces ResourceSets
+# delete what they made for the app (README "Retire an app").
+FOLDER_LOSS = (" (deletionPolicy: Orphan keeps their workloads and PVCs) and, for an app, its "
+               "ServiceAccounts, RoleBinding, allow-nothing and allow-same-namespace "
+               "AuthorizationPolicies and its harbor-ca and harbor-pull copies.")
 
 TRAILER = "Allow-Delete"
 
@@ -93,13 +104,40 @@ def guarded_objects(root, rev):
     return objects
 
 
-def generated_folders(paths):
-    """Return {apps/<app>: {apps/<app>/<folder>, ...}} for the folders a Kustomization is
-    generated for."""
+def generated_names(root, rev):
+    """Return the <folder> names of the apps/{<variable>}/<folder> paths that rev's
+    ArtifactGenerators match (pathPattern) or pack (copy from)."""
+    paths = [p for p in tree_files(root, rev)
+             if p.startswith(GENERATORS) and p.endswith((".yaml", ".yml"))]
+    names = set()
+    for _, text in read_files(root, rev, paths):
+        try:
+            docs = list(yaml.load_all(text, Loader=LOADER))
+        except yaml.YAMLError:
+            continue
+        for doc in docs:
+            if not repo.is_kind(doc, "source.extensions.fluxcd.io", "ArtifactGenerator"):
+                continue
+            spec = doc.get("spec") or {}
+            patterns = [spec.get("pathPattern")] + [
+                c.get("from") for a in spec.get("artifacts") or [] for c in a.get("copy") or []]
+            for pattern in patterns:
+                parts = str(pattern or "").split("/")
+                if parts[0].startswith("@"):
+                    parts = parts[1:]  # the source alias, e.g. @repo
+                if (len(parts) > 2 and parts[0] == "apps" and parts[1].startswith("{")
+                        and not any(c in parts[2] for c in "{*")):
+                    names.add(parts[2])
+    return names
+
+
+def generated_folders(paths, names):
+    """Return {apps/<app>: {apps/<app>/<folder>, ...}} for the folders, one of names, that
+    a Kustomization is generated for."""
     apps = {}
     for path in paths:
         parts = path.split("/")
-        if len(parts) > 3 and parts[0] == "apps" and parts[2] in GENERATED:
+        if len(parts) > 3 and parts[0] == "apps" and parts[2] in names:
             apps.setdefault(f"apps/{parts[1]}", set()).add("/".join(parts[:3]))
     return apps
 
@@ -126,24 +164,26 @@ def main():
         print(f"Base revision {base} is not in this clone; "
               "fetch the full history (GIT_DEPTH: 0, fetch-depth: 0).")
         return 1
-    deleted = {}  # trailer value: why the deletion matters
+    deleted = {}  # trailer value: what the cluster loses
     before, after = guarded_objects(root, base), guarded_objects(root, "HEAD")
     for key in before.keys() - after.keys():
-        deleted[key] = f"was {before[key]}"
-    before = generated_folders(tree_files(root, base))
-    after = generated_folders(tree_files(root, "HEAD"))
+        deleted[key] = f"Deletes {key} from the cluster (was {before[key]})."
+    # The base's generators made the Kustomizations a removed folder would delete.
+    names = generated_names(root, base)
+    before = generated_folders(tree_files(root, base), names)
+    after = generated_folders(tree_files(root, "HEAD"), names)
     for app, folders in before.items():
         gone = sorted(folders - after.get(app, set()))
         if gone:
-            deleted[app] = (f"the Kustomizations Flux generates for {', '.join(gone)} "
-                            "prune everything they applied")
+            deleted[app] = (f"Removes {app}: Flux deletes the Kustomizations generated for "
+                            f"{', '.join(gone)}{FOLDER_LOSS}")
     allow = allow_delete_trailers(root, base)
     fail = 0
     for key in sorted(deleted):
         if key in allow:
             print(f"Allowed by trailer: {TRAILER}: {key}")
             continue
-        print(f"Deletes {key} from the cluster ({deleted[key]}).")
+        print(deleted[key])
         print(f"  To allow it, add this trailer to a commit: {TRAILER}: {key}")
         fail = 1
     if not fail:

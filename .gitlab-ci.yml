@@ -107,6 +107,12 @@ validate-inventory:
   script:
     - scripts/validate-inventory
 
+# Provider-fed ResourceSets wait for the first export and orphan their Kustomizations (ADR 0005).
+validate-resourcesets:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-resourcesets
+
 # Fixture tests for the scripts: each builds small repos and runs a script with --root.
 test-scripts:
   extends: .validate-scripts

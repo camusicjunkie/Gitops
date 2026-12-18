@@ -12,6 +12,16 @@ spec:
       name: component-configs
       namespace: flux-system
       ready: true
+    # A new provider exports nothing until its first reconcile, and this
+    # ResourceSet would delete every app it made from the empty input. The
+    # expression holds once the provider has exported, even an empty list, so
+    # removing the last app still works (ADR 0005).
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: apps
+      namespace: flux-system
+      ready: true
+      readyExpr: has(status.lastExportedRevision)
   # wait here and on each app Kustomization makes Ready mean every app's
   # objects (HelmReleases included) are healthy, not only applied.
   wait: true
@@ -83,6 +93,10 @@ spec:
         retryInterval: 2m
         timeout: 10m
         prune: true
+        # Deleting this Kustomization (the folder is removed or renamed, or the
+        # input is lost) keeps the app's workloads and PVCs. Pruning a file
+        # inside the folder still deletes its objects (ADR 0005).
+        deletionPolicy: Orphan
         wait: true
         serviceAccountName: app-<< inputs.app >>
         sourceRef:

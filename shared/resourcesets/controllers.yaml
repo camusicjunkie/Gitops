@@ -24,6 +24,16 @@ spec:
       name: namespaces
       namespace: flux-system
       ready: true
+    # A new provider exports nothing until its first reconcile, and this
+    # ResourceSet would delete every component Kustomization from the empty
+    # input. The expression holds once the provider has exported, even an
+    # empty list (ADR 0005).
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: components
+      namespace: flux-system
+      ready: true
+      readyExpr: has(status.lastExportedRevision)
   wait: true
   inputsFrom:
     - kind: ResourceSetInputProvider
@@ -39,6 +49,10 @@ spec:
         retryInterval: 2m
         timeout: 5m
         prune: true
+        # Deleting this Kustomization keeps the component's CRDs, so the CRs of
+        # those kinds across the cluster survive a dropped input. Retiring a
+        # component leaves them for manual cleanup (ADR 0005).
+        deletionPolicy: Orphan
         wait: true
         sourceRef:
           kind: ExternalArtifact

@@ -3,6 +3,9 @@ kind: Cluster
 metadata:
   name: keycloak-db
   namespace: sso
+  annotations:
+    # Keep the data when this object leaves Git (README, Adding a New Application).
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   description: PostgreSQL database for Keycloak
   instances: 3

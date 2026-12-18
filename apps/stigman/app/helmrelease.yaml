@@ -3,6 +3,10 @@ kind: HelmRelease
 metadata:
   name: stigman
   namespace: stigman
+  annotations:
+    # Keep the release installed when this object leaves Git, as on a rename
+    # (README, Adding a New Application).
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   interval: 30m
   chartRef:

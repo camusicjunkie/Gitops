@@ -43,8 +43,8 @@ variable "harbor_bootstrap_image" {
 
 variable "flux_operator_version" {
   type        = string
-  default     = "0.64.0"
-  description = "flux-operator chart and image version. Keep it equal to bootstrap/mirror/mirror.sh's FLUX_OPERATOR_VERSION, which mirrors only that release."
+  default     = null
+  description = "flux-operator chart and image version. Null reads bootstrap/fluxoperatorversion, the release bootstrap/mirror/mirror.sh mirrors."
 }
 
 variable "harbor_operator_chart" {

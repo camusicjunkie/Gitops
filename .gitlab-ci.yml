@@ -125,6 +125,19 @@ validate-deletions:
   script:
     - scripts/validate-deletions --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
 
+# Renders what Flux applies on each cluster, ResourceSets included, and validates every
+# object against its schema, offline, with Flux's own tools (flux envsubst, flux-operator
+# build rset, flux-schema and the catalog in the image). The image has busybox sh and
+# no Python. It moves to $BUILDAH_IMAGE once that ships the Flux tools
+# (camusicjunkie/container-images#1); the switch is this image line.
+validate-rendered:
+  extends: .validate-rules
+  image:
+    name: ghcr.io/controlplaneio-fluxcd/flux-operator-cli:v0.65.0@sha256:c3ce26a1767542caac39fcae804423cbeda3e599df0d934056dedb5665134d34
+    entrypoint: [""]
+  script:
+    - sh scripts/validate-rendered
+
 # Fixture tests for the scripts: each builds small repos and runs a script with --root.
 test-scripts:
   extends: .validate-scripts

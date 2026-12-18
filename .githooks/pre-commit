@@ -16,4 +16,15 @@ for check in validate-secrets validate-decryption validate-inventory validate-na
     fail=1
   fi
 done
+
+# validate-rendered needs the Flux tools; CI always runs it, so without them it only says so.
+if sh scripts/validate-rendered --check-tools >/dev/null 2>&1; then
+  if ! out=$(sh scripts/validate-rendered 2>&1); then
+    echo "validate-rendered failed:"
+    echo "$out"
+    fail=1
+  fi
+else
+  echo "validate-rendered skipped: no kubectl, flux, flux-operator and flux-schema on PATH"
+fi
 exit $fail

@@ -36,6 +36,18 @@ jobs:
           fetch-depth: 0              # the base commit and every PR commit's trailers
       - run: scripts/validate-deletions --base "${{ github.event.pull_request.base.sha }}"
 
+  # Renders what Flux applies on each cluster and validates it against the schemas, in the
+  # flux-operator-cli image .gitlab-ci.yml names. That image has no Node for
+  # actions/checkout, so the step runs it on the checked-out tree.
+  validate-rendered:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint sh
+          ghcr.io/controlplaneio-fluxcd/flux-operator-cli:v0.65.0@sha256:c3ce26a1767542caac39fcae804423cbeda3e599df0d934056dedb5665134d34
+          scripts/validate-rendered
+
   # Fixture tests for the scripts above: each builds small repos and runs a script with --root.
   test-scripts:
     runs-on: ubuntu-latest

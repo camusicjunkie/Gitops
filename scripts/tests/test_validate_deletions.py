@@ -219,6 +219,19 @@ class ValidateDeletions(unittest.TestCase):
                                  "fetch the full history (GIT_DEPTH: 0, fetch-depth: 0)."])
         self.assertEqual(code, 1)
 
+    def test_unreadable_repository_shows_the_git_error(self):
+        # In a CI container git can refuse the checkout (dubious ownership); that is
+        # not a missing base, so the script passes git's own message on.
+        self.write("apps/demo/app/helmrelease.yaml", HELMRELEASE)
+        base = self.commit("base")
+        os.rename(os.path.join(self.root, ".git"), os.path.join(self.root, "not-git"))
+
+        code, lines = self.run_script(base)
+
+        self.assertEqual(code, 1)
+        self.assertTrue(lines[0].startswith(f"git cannot read {self.root}: "), lines)
+        self.assertNotIn("is not in this clone", "\n".join(lines))
+
     def test_removed_app_folder_fails(self):
         # The ResourceSets generate a Kustomization per apps/<app>/{app,controllers,configs}
         # folder, so removing the folder prunes everything the Kustomization applied.

@@ -34,6 +34,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0              # the base commit and every PR commit's trailers
+      # checkout marks the tree safe only in a temporary git config; the container runs
+      # as root over files the runner user owns, so git needs it again here.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: scripts/validate-deletions --base "${{ github.event.pull_request.base.sha }}"
 
   # Renders what Flux applies on each cluster and validates it against the schemas, in the

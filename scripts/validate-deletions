@@ -160,6 +160,11 @@ def main():
     args = repo.parse_args(__doc__, ("--base", {"required": True,
                                                 "help": "revision to compare HEAD with"}))
     root, base = args.root, args.base
+    try:
+        git(root, "rev-parse", "--git-dir")
+    except subprocess.CalledProcessError as err:
+        print(f"git cannot read {root}: {err.stderr.strip()}")
+        return 1
     if not has_commit(root, base):
         print(f"Base revision {base} is not in this clone; "
               "fetch the full history (GIT_DEPTH: 0, fetch-depth: 0).")

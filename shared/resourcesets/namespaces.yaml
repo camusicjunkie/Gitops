@@ -26,6 +26,15 @@ metadata:
   name: namespaces
   namespace: flux-system
 spec:
+  # Without it, a new apps provider's empty first export would delete every
+  # app namespace's harbor-ca and harbor-pull copies (ADR 0005).
+  dependsOn:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: apps
+      namespace: flux-system
+      ready: true
+      readyExpr: has(status.lastExportedRevision)
   inputs:
     - name: cert-manager
       labels: {}

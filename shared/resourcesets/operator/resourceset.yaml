@@ -37,7 +37,11 @@ spec:
         chartRef:
           kind: OCIRepository
           name: << inputs.provider.name >>
+        # The image and Harbor CA values, shared with bootstrap/vks (values.yaml).
+        # Inline values below take precedence over valuesFrom.
         valuesFrom:
+          - kind: ConfigMap
+            name: flux-operator-values
           - kind: Secret
             name: flux-web-client
             valuesKey: client-id
@@ -47,25 +51,7 @@ spec:
             valuesKey: client-secret
             targetPath: web.config.authentication.oauth2.clientSecret
         values:
-          # The image `flux operator distro mirror` copied next to the chart.
-          image:
-            repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/flux/flux-operator
-            pullSecrets:
-              - name: harbor-pull
-          # The operator pulls OCI artifacts from Harbor, so it trusts the
-          # Harbor CA. Go still loads the system roots from /etc/ssl/certs.
-          # Keep in step with bootstrap/vks/main.tf's operator_chart values.
-          extraVolumes:
-            - name: harbor-ca
-              secret:
-                secretName: harbor-ca
-          extraVolumeMounts:
-            - name: harbor-ca
-              mountPath: /etc/harbor-ca
-              readOnly: true
-          extraEnvs:
-            - name: SSL_CERT_FILE
-              value: /etc/harbor-ca/ca.crt
+          # Only works once Keycloak runs, so the bootstrap install leaves it out.
           web:
             config:
               baseURL: https://flux.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}

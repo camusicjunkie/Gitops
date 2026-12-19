@@ -19,10 +19,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [validate-manifests, validate-secrets, validate-names, validate-folders, validate-inventory]
+        check: [validate-manifests, validate-secrets, validate-decryption, validate-names, validate-folders, validate-inventory, validate-resourcesets]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/${{ matrix.check }}
+
+  # Removed or renamed reconcilers and stateful objects, against the pull request base.
+  # Pull requests only: an Allow-Delete trailer in the PR's commits lets one through.
+  validate-deletions:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    container: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0              # the base commit and every PR commit's trailers
+      # checkout marks the tree safe only in a temporary git config; the container runs
+      # as root over files the runner user owns, so git needs it again here.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: scripts/validate-deletions --base "${{ github.event.pull_request.base.sha }}"
+
+  # Renders what Flux applies on each cluster and validates it against the schemas, in the
+  # flux-operator-cli image .gitlab-ci.yml names. That image has no Node for
+  # actions/checkout, so the step runs it on the checked-out tree.
+  validate-rendered:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint sh
+          ghcr.io/controlplaneio-fluxcd/flux-operator-cli:v0.65.0@sha256:c3ce26a1767542caac39fcae804423cbeda3e599df0d934056dedb5665134d34
+          scripts/validate-rendered
 
   # Fixture tests for the scripts above: each builds small repos and runs a script with --root.
   test-scripts:

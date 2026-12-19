@@ -40,7 +40,22 @@ metadata:
   name: demo
 """
 
-PASS = "Every apps/ folder follows the folder rules."
+PVC = """
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+"""
+
+CNPG_CLUSTER = """
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: db
+"""
+
+PASS = ("Every apps/ folder follows the folder rules, and every PersistentVolumeClaim and "
+        "CNPG Cluster sets kustomize.toolkit.fluxcd.io/prune: disabled.")
 
 
 class ValidateFolders(unittest.TestCase):
@@ -148,6 +163,47 @@ class ValidateFolders(unittest.TestCase):
 
         self.assertEqual(lines, ["Namespace manifest: apps/demo/app/namespace.yaml"])
         self.assertEqual(code, 1)
+
+    def test_pvc_without_prune_disabled_fails(self):
+        self.write("apps/demo/app/pvc.yaml", PVC)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["PersistentVolumeClaim without kustomize.toolkit.fluxcd.io/prune: disabled: "
+                                 "apps/demo/app/pvc.yaml"])
+        self.assertEqual(code, 1)
+
+    def test_cnpg_cluster_without_prune_disabled_fails_anywhere_in_the_repo(self):
+        self.write("clusters/staging/database.yaml", CNPG_CLUSTER)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["Cluster without kustomize.toolkit.fluxcd.io/prune: disabled: "
+                                 "clusters/staging/database.yaml"])
+        self.assertEqual(code, 1)
+
+    def test_annotated_data_objects_and_other_clusters_pass(self):
+        annotation = "  annotations:\n    kustomize.toolkit.fluxcd.io/prune: disabled\n"
+        self.write("apps/demo/app/pvc.yaml", PVC + annotation)
+        self.write("apps/plain/configs/database.yaml", CNPG_CLUSTER + annotation)
+        # A Cluster of another API group, such as Cluster API's, holds no data.
+        self.write("apps/plain/configs/capi.yaml", CNPG_CLUSTER.replace("postgresql.cnpg.io/v1",
+                                                                       "cluster.x-k8s.io/v1beta1"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
+
+    def test_data_objects_in_bootstrap_and_docs_are_not_checked(self):
+        # bootstrap/ is applied by hand and docs/ holds examples: neither reaches Flux.
+        self.write("bootstrap/vks/pvc.yaml", PVC)
+        self.write("docs/examples/database.yaml", CNPG_CLUSTER)
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
 
     def test_unparseable_yaml_reported_on_one_line(self):
         self.write("apps/demo/app/broken.yaml", "metadata:\n  name: [demo\n")

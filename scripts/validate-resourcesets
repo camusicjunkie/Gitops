@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Check that a lost provider input cannot delete workloads (ADR 0005).
+
+A ResourceSet garbage-collects what it made for an input once that input is gone, and a
+ResourceSetInputProvider exports nothing until its first reconcile. So every ResourceSet
+that reads a provider through inputsFrom depends on it with ready: true and
+readyExpr: has(status.lastExportedRevision), which holds once the provider has exported
+at least once, even an empty list. Every Kustomization such a ResourceSet makes sets
+deletionPolicy: Orphan, so a dropped input keeps that Kustomization's objects.
+Usage: python scripts/validate-resourcesets [--root <folder>], or
+scripts/validate-resourcesets on Linux through the shebang. Needs python3 and PyYAML. It
+checks this repo from any folder, or the repo at --root.
+"""
+import sys
+
+import repo
+
+GROUP = "fluxcd.controlplane.io"
+PROVIDER = "ResourceSetInputProvider"
+READY_EXPR = "has(status.lastExportedRevision)"
+
+
+def resourcesets(root):
+    """Yield (path, ResourceSet) for every ResourceSet in the repo, or (path, None) for a
+    file that cannot be parsed."""
+    for path, doc in repo.documents(root, skip=repo.SKIP_DIRS):
+        if doc is None or repo.is_kind(doc, GROUP, "ResourceSet"):
+            yield path, doc
+
+
+def waits_for_export(rset, provider):
+    """True when rset depends on provider (in its own namespace) with the export guard."""
+    namespace = (rset.get("metadata") or {}).get("namespace")
+    return any(repo.is_kind(d, GROUP, PROVIDER)
+               and d.get("name") == provider and d.get("namespace", namespace) == namespace
+               and d.get("ready") is True and d.get("readyExpr") == READY_EXPR
+               for d in (rset.get("spec") or {}).get("dependsOn") or [])
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    fail = 0
+    for path, rset in resourcesets(root):
+        if rset is None:
+            fail = 1
+            continue
+        name = (rset.get("metadata") or {}).get("name")
+        spec = rset.get("spec") or {}
+        providers = [s.get("name") for s in spec.get("inputsFrom") or [] if s.get("kind") == PROVIDER]
+        for provider in providers:
+            if not waits_for_export(rset, provider):
+                print(f"No export guard: {path}: ResourceSet {name} reads provider {provider}"
+                      f" without a dependsOn on it with ready: true and readyExpr: {READY_EXPR}")
+                fail = 1
+        if not providers:
+            continue
+        for obj in spec.get("resources") or []:
+            if (repo.is_kind(obj, "kustomize.toolkit.fluxcd.io", "Kustomization")
+                    and (obj.get("spec") or {}).get("deletionPolicy") != "Orphan"):
+                print(f"Not orphaned: {path}: ResourceSet {name} makes Kustomization"
+                      f" {(obj.get('metadata') or {}).get('name')} without deletionPolicy: Orphan")
+                fail = 1
+    if not fail:
+        print("Every provider-fed ResourceSet waits for its providers and orphans its Kustomizations.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

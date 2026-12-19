@@ -5,4 +5,3 @@ resources:
   - mycnf.yaml
   - service.yaml
   - statefulset.yaml
-  - backup

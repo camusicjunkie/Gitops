@@ -3,9 +3,12 @@
 # via the Keycloak admin API. Replaces the create-only KeycloakRealmImport (which
 # cannot add the flux-web/headlamp clients to an already-existing realm).
 #
-# Runs as a CronJob (re-reconciles on a schedule), once on apply and on every
-# realm change via job.yaml (which copies this pod template), and ad-hoc:
+# Runs as a CronJob every 5 min, so a new cluster gets the realm and a realm
+# change lands within one run, and ad-hoc:
 #   kubectl create job -n sso --from=cronjob/keycloak-config-cli kcc-manual
+# There is no run-once Job: a Failed Job would keep sso-configs not Ready until
+# someone deleted it, and a CronJob is healthy whatever its Jobs do (#94).
+# stigman waits for the realm itself (apps/stigman/app/helmrelease.yaml).
 #
 # remote-state ON (default, per upstream docs) => purges ONLY resources config-cli
 # manages. Users, group MEMBERSHIPS, and passwords are NOT in the config => left
@@ -25,7 +28,7 @@ metadata:
   name: keycloak-config-cli
   namespace: sso
 spec:
-  schedule: "*/30 * * * *"        # reconcile every 30 min; also runnable on demand
+  schedule: "*/5 * * * *"         # reconcile every 5 min; also runnable on demand
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -77,7 +80,8 @@ spec:
                       key: client-secret
                 - name: KEYCLOAK_AVAILABILITYCHECK_ENABLED
                   value: "true"
-                # job.yaml runs while Keycloak may still be starting.
+                # On a new cluster the first runs start while Keycloak may
+                # still be starting.
                 - name: KEYCLOAK_AVAILABILITYCHECK_TIMEOUT
                   value: 300s
                 - name: IMPORT_FILES_LOCATIONS

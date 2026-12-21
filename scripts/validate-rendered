@@ -1,0 +1,505 @@
+#!/bin/sh
+# Render what Flux applies on each cluster and validate every object against its schema.
+#
+#   sh scripts/validate-rendered [--root <folder>] [--out <folder>] [--check-tools]
+#
+# For each clusters/<cluster> folder: kubectl kustomize the folder and every path a
+# Flux Kustomization on the repo's GitRepository (flux-system) points at, substitute
+# them with flux envsubst --strict, build every ResourceSet found in them with the
+# Flux Operator CLI, and validate the lot with flux-schema. No cluster, no credentials.
+#
+# Substitution uses the cluster's own cluster-settings ConfigMap from the repo and fixed
+# placeholders for flux-runtime-info, which bootstrap writes (bootstrap/vks/main.tf).
+#
+# ResourceSets with inputsFrom get their inputs the way the cluster makes them: each
+# ResourceSetInputProvider of type ExternalArtifact selects ArtifactGenerators by their
+# commonMetadata labels, and each generator's pathPattern (e.g. @repo/apps/{app}/app)
+# gives one input per matching repo folder, with the fields the provider exports: id,
+# name, namespace, revision, the labels, and the pattern's variable ({app}).
+#
+# Then each Flux Kustomization on an ExternalArtifact, such as those the apps and
+# component ResourceSets generate for apps/<app>/app, controllers and configs: the
+# artifact is rebuilt in a temporary folder from the generators' copy rules,
+# flux build kustomization --dry-run builds the Kustomization's path in it (patches and
+# labels), and flux envsubst --strict substitutes it when it has postBuild. One level:
+# a Kustomization on an ExternalArtifact inside such a folder is not followed.
+#
+# SOPS-encrypted Secrets are skipped. Any other object whose kind has no schema in the
+# catalog fails, unless the kind is in ALLOW_NO_SCHEMA below, so a typo in kind or
+# apiVersion fails instead of skipping.
+#
+# Tools: the official flux-operator-cli image (flux-operator, flux, flux-schema and its
+# catalog in /catalog/latest, kubectl, busybox sh), or the flux CLI with the operator and
+# schema plugins. FLUX_SCHEMA_LOCATION overrides the catalog (default: /catalog/latest
+# when it exists, else flux-schema's built-in catalog, which it reads from GitHub).
+# --check-tools exits 0 when the tools are there and 1, with one line, when not.
+# --out <folder> also writes what was validated there, as <cluster>.yaml.
+# shellcheck disable=SC2086  # $op and $schema are commands with their subcommand.
+set -u
+
+# Kinds with no schema in the catalog that may still be applied. Keep this short: the
+# image's catalog holds Kubernetes, OpenShift and Flux, not the CRDs the components'
+# charts install, which the app and component folders use.
+ALLOW_NO_SCHEMA="security.istio.io/v1/AuthorizationPolicy security.istio.io/v1/PeerAuthentication
+cert-manager.io/v1/Certificate cert-manager.io/v1/ClusterIssuer
+postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno.io/v1/ValidatingPolicy"
+
+# The flux-runtime-info keys bootstrap writes (runtime_info in bootstrap/vks/main.tf), as
+# placeholders. scripts/tests/test_validate_rendered.py fails when the two key sets differ.
+runtime_info() {
+    cluster=$1
+    NETWORK_DOMAIN=example.internal
+    CLUSTER_NAME=example-$cluster-blue
+    CLUSTER_ENV=$cluster
+    CLUSTER_COLOR=blue
+    HARBOR_HOST=harbor.example.internal
+    HARBOR_PROJECT=platform
+    GIT_REPO_URL=https://git.example.internal/platform/gitops.git
+    STORAGE_CLASS=example-storage
+    DEVCONTAINER_REPO_URL=https://git.example.internal/platform/k8scontainer.git
+    DEVCONTAINER_SITE_ENV_B64=IyBTaXRlIENvbmZpZwo=
+    DEVCONTAINER_SITE_CA_B64=LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCg==
+    DEVCONTAINER_GATEWAY_ADDRESS=192.0.2.10
+    DEVCONTAINER_POD_CIDR=192.168.0.0/16
+    export NETWORK_DOMAIN CLUSTER_NAME CLUSTER_ENV CLUSTER_COLOR HARBOR_HOST HARBOR_PROJECT \
+        GIT_REPO_URL STORAGE_CLASS DEVCONTAINER_REPO_URL DEVCONTAINER_SITE_ENV_B64 DEVCONTAINER_SITE_CA_B64 \
+        DEVCONTAINER_GATEWAY_ADDRESS DEVCONTAINER_POD_CIDR
+}
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+check_tools=false keep=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --root) root=$2; shift 2 ;;
+        --check-tools) check_tools=true; shift ;;
+        --out) keep=$2; shift 2 ;;
+        *) echo "usage: $0 [--root <folder>] [--out <folder>] [--check-tools]"; exit 2 ;;
+    esac
+done
+
+# The image ships flux-operator and flux-schema; a workstation may have them as flux plugins.
+if command -v flux-operator >/dev/null 2>&1 && command -v flux-schema >/dev/null 2>&1; then
+    op=flux-operator schema=flux-schema
+elif command -v flux >/dev/null 2>&1 && flux schema version >/dev/null 2>&1 \
+        && flux operator version --client >/dev/null 2>&1; then
+    op="flux operator" schema="flux schema"
+else
+    op="" schema=""
+fi
+if [ -z "$op" ] || ! command -v flux >/dev/null 2>&1 || ! command -v kubectl >/dev/null 2>&1; then
+    echo "validate-rendered needs kubectl, flux, and flux-operator and flux-schema (binaries or flux plugins)"
+    exit 1
+fi
+$check_tools && exit 0
+if [ -n "$keep" ]; then mkdir -p "$keep" || exit 1; fi
+
+if [ -n "${FLUX_SCHEMA_LOCATION:-}" ]; then catalog=$FLUX_SCHEMA_LOCATION
+elif [ -d /catalog/latest ]; then catalog=/catalog/latest
+else catalog=default
+fi
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+# split OUT: the YAML stream on stdin as OUT/<n>.yaml, one per document, plus
+#   OUT/index  <n> TAB apiVersion TAB kind TAB namespace TAB name
+#   OUT/flat   <n> TAB path TAB value, one line per scalar (path like spec.inputs.0.name;
+#              a block scalar's value is <block>)
+#   OUT/stream.yaml  every document but SOPS-encrypted Secrets
+# It reads YAML as kubectl kustomize and the Flux CLIs write it: two-space indents,
+# no flow collections spanning lines, keys without colons.
+split() {
+    out=$1
+    mkdir -p "$out"
+    awk -v out="$out" '
+        function unq(v) {
+            if (v ~ /^"/ || v ~ /^\047/) return substr(v, 2, length(v) - 2)
+            sub(/[ \t]+#.*$/, "", v)
+            return v
+        }
+        function emit(p, v) {
+            flat = flat n "\t" p "\t" v "\n"
+            if (index(p, "sops.") == 1) sops = 1
+            else if (p == "apiVersion") av = v
+            else if (p == "kind") kd = v
+            else if (p == "metadata.name") nm = v
+            else if (p == "metadata.namespace") ns = v
+        }
+        function join(a, b) { return a == "" ? b : a "." b }
+        function iskey(s) { return match(s, /^[^ #:\-][^:]*:( |$)/) || match(s, /^-[^ ][^:]*:( |$)/) }
+        # One line s at column c, in the innermost open collection.
+        function line(s, c,   k, v, ip, rest) {
+            if (ct[d] == "s" && s ~ /^-( |$)/) {
+                ip = join(cp[d], cn[d]); cn[d]++
+                rest = (s == "-") ? "" : substr(s, 3)
+                sub(/^ +/, "", rest)
+                if (rest == "") { pending = ip; pind = c; pkey = 0; return }
+                if (iskey(rest)) { d++; ci[d] = c + 2; cp[d] = ip; ct[d] = "m"; line(rest, c + 2); return }
+                emit(ip, unq(rest)); return
+            }
+            if (!iskey(s)) return
+            k = substr(s, 1, index(s, ":") - 1)
+            v = substr(s, index(s, ":") + 1); sub(/^ +/, "", v)
+            if (k ~ /^".*"$/) k = substr(k, 2, length(k) - 2)
+            if (v == "") { pending = join(cp[d], k); pind = c; pkey = 1 }
+            else if (v ~ /^[|>]/) { emit(join(cp[d], k), "<block>"); block = c }
+            else emit(join(cp[d], k), unq(v))
+        }
+        function flush() {
+            if (kd != "") {
+                printf "%s", text > (out "/" n ".yaml"); close(out "/" n ".yaml")
+                printf "%s", flat >> (out "/flat")
+                print n "\t" av "\t" kd "\t" ns "\t" nm >> (out "/index")
+                if (!(kd == "Secret" && sops)) printf "%s---\n", text >> (out "/stream.yaml")
+                n++
+            }
+            text = ""; flat = ""; av = kd = ns = nm = ""; sops = 0
+            d = 0; ci[0] = 0; cp[0] = ""; ct[0] = "m"; pending = ""; block = -1
+        }
+        BEGIN { n = 1; flush(); printf "" > (out "/flat"); printf "" > (out "/index"); printf "" > (out "/stream.yaml") }
+        { sub(/\r$/, "") }
+        /^---( |$)/ { flush(); next }
+        {
+            text = text $0 "\n"
+            if ($0 ~ /^[ \t]*$/) next
+            c = match($0, /[^ ]/) - 1; s = substr($0, c + 1)
+            if (block >= 0) { if (c > block) next; block = -1 }
+            if (s ~ /^#/) next
+            if (pending != "") {
+                if (c > pind || (pkey && c == pind && s ~ /^-( |$)/)) {
+                    d++; ci[d] = c; cp[d] = pending; ct[d] = (s ~ /^-( |$)/) ? "s" : "m"; cn[d] = 0
+                } else emit(pending, "")
+                pending = ""
+            }
+            while (d > 0 && (ci[d] > c || (ci[d] == c && ct[d] == "s" && s !~ /^-( |$)/))) d--
+            line(s, c)
+        }
+        END { flush() }'
+}
+
+# get DIR N PATH: the value at PATH in document N, or nothing.
+get() { awk -F '\t' -v n="$2" -v p="$3" '$1 == n && $2 == p { print $3; exit }' "$1/flat"; }
+# under DIR N PREFIX: "key TAB value" for each scalar directly or deeper under PREFIX.
+under() { awk -F '\t' -v n="$2" -v p="$3." '$1 == n && index($2, p) == 1 { print substr($2, length(p) + 1) "\t" $3 }' "$1/flat"; }
+# docs DIR KIND [APIGROUP]: the numbers of the documents of KIND (in APIGROUP).
+docs() { awk -F '\t' -v k="$2" -v g="${3:-}" '$3 == k && (g == "" || index($2, g "/") == 1) { print $1 }' "$1/index"; }
+# matches DIR G: "variable TAB value" for each repo folder the pathPattern of
+# ArtifactGenerator G (document G in DIR) matches, e.g. "app TAB demo" for apps/demo/app.
+# Prints a failure and returns 1 for a pattern with no or more than one {variable}.
+# Call it as $(matches ...): its variables are its own then.
+matches() {
+    gname=$(get "$1" "$2" metadata.name) gns=$(get "$1" "$2" metadata.namespace)
+    pattern=$(get "$1" "$2" spec.pathPattern)
+    pattern=${pattern#@*/}
+    case $pattern in
+        *\{*\}*\{*) echo "ArtifactGenerator $gns/$gname: more than one {variable} in its pathPattern"; return 1 ;;
+        *\{*\}*) ;;
+        *) echo "ArtifactGenerator $gns/$gname: no {variable} in its pathPattern"; return 1 ;;
+    esac
+    prefix=${pattern%%\{*} rest=${pattern#*\}} var=${pattern#*\{}
+    var=${var%%\}*}
+    for dir in "$root/$prefix"*"$rest"; do
+        [ -d "$dir" ] || continue
+        value=${dir#"$root/$prefix"} value=${value%"$rest"}
+        case $value in */*|'') continue ;; esac
+        printf '%s\t%s\n' "$var" "$value"
+    done
+}
+# artifact_copies DIR OUT: write OUT, one line per copy rule of each artifact the
+# ArtifactGenerators in DIR make, with the {variable} filled in:
+#   artifact name TAB repo folder TAB folder in the artifact
+# e.g. "component-sso TAB apps/sso/configs TAB configs" for the rule
+# "@repo/apps/{component}/configs/**" to "@artifact/configs/". Only folder copies (from
+# ending in /**) are listed. Prints failures; returns 1 on any.
+artifact_copies() {
+    : >"$2"
+    for g in $(docs "$1" ArtifactGenerator source.extensions.fluxcd.io); do
+        rows=$(matches "$1" "$g") || { echo "$rows"; return 1; }
+        under "$1" "$g" spec.artifacts >"$2.rules"
+        printf '%s\n' "$rows" | awk -F '\t' -v rules="$2.rules" '
+            function fill(s,   i) {
+                while ((i = index(s, "{" var "}")) > 0) s = substr(s, 1, i - 1) value substr(s, i + length(var) + 2)
+                return s
+            }
+            BEGIN {
+                while ((getline line < rules) > 0) {
+                    split(line, f, "\t"); split(f[1], p, ".")
+                    if (f[1] ~ /^[0-9]+\.name$/) name[p[1]] = f[2]
+                    else if (f[1] ~ /^[0-9]+\.copy\.[0-9]+\.from$/) { from[p[1], p[3]] = f[2]; copies[p[1], p[3]] = 1 }
+                    else if (f[1] ~ /^[0-9]+\.copy\.[0-9]+\.to$/) to[p[1], p[3]] = f[2]
+                }
+            }
+            $2 != "" {
+                var = $1; value = $2
+                for (k in copies) {
+                    split(k, ix, SUBSEP); src = from[k]; dst = to[k]
+                    if (src !~ /\/\*\*$/) continue
+                    sub(/\/\*\*$/, "", src); sub(/^@[^\/]*\//, "", src)
+                    sub(/^@artifact\/?/, "", dst); sub(/\/$/, "", dst)
+                    print fill(name[ix[1]]) "\t" fill(src) "\t" dst
+                }
+            }' >>"$2"
+    done
+}
+# artifact_folder COPIES NAME PATH: the repo folder that a Kustomization reading
+# ExternalArtifact NAME at PATH builds, from the copy rule with the longest matching
+# folder in the artifact; nothing when no rule matches.
+artifact_folder() {
+    awk -F '\t' -v name="$2" -v path="$3" '
+        BEGIN { sub(/^\.\/?/, "", path); sub(/\/$/, "", path) }
+        $1 == name {
+            if ($3 == "" || path == $3) rest = path == $3 ? "" : path
+            else if (index(path, $3 "/") == 1) rest = substr(path, length($3) + 2)
+            else next
+            if (!found || length($3) > best) { found = 1; best = length($3); folder = $2 (rest == "" ? "" : "/" rest) }
+        }
+        END { if (found) print folder }' "$1"
+}
+# inputs_for DIR RSET_NS PROVIDER OUT: write one Static provider per input that the
+# ExternalArtifact provider PROVIDER would export, as OUT/<n>.yaml. Prints failures.
+# A subshell, so its variables stay its own. Few processes: each costs on Windows.
+inputs_for() (
+    ad=$1 rns=$2 pname=$3 iout=$4
+    mkdir -p "$iout"
+    p=$(awk -F '\t' -v name="$pname" -v ns="$rns" \
+        '$3 == "ResourceSetInputProvider" && $5 == name && ($4 == ns || $4 == "") { print $1; exit }' "$ad/index")
+    if [ -z "$p" ]; then echo "no ResourceSetInputProvider $rns/$pname"; return 1; fi
+    ptype=$(get "$ad" "$p" spec.type)
+    if [ "$ptype" != ExternalArtifact ]; then
+        echo "ResourceSetInputProvider $rns/$pname has type $ptype; only ExternalArtifact renders offline"; return 1
+    fi
+    # The generators a selector matches: all of its matchLabels are among their labels.
+    generators=$(awk -F '\t' -v p="$p" '
+        FNR == NR { if ($3 == "ArtifactGenerator") ag[$1] = 1; next }
+        $1 == p && $2 ~ /^spec\.selectors\.[0-9]+\.matchExpressions/ { print "matchExpressions"; exit }
+        $1 == p && match($2, /^spec\.selectors\.[0-9]+\.matchLabels\./) {
+            s = substr($2, 16); s = substr(s, 1, index(s, ".") - 1)
+            sel[s] = sel[s] SUBSEP substr($2, RLENGTH + 1) "=" $3; nsel[s]++
+        }
+        ($1 in ag) && index($2, "spec.commonMetadata.labels.") == 1 { has[$1, substr($2, 28) "=" $3] = 1 }
+        END {
+            for (g in ag) for (s in sel) {
+                k = split(substr(sel[s], 2), want, SUBSEP); ok = 1
+                for (i = 1; i <= k; i++) if (!((g, want[i]) in has)) ok = 0
+                if (ok) { print g; break }
+            }
+        }' "$ad/index" "$ad/flat")
+    if [ "$generators" = matchExpressions ]; then
+        echo "ResourceSetInputProvider $rns/$pname uses matchExpressions; only matchLabels renders offline"; return 1
+    fi
+    : >"$iout/list"
+    for g in $generators; do
+        gns=$(get "$ad" "$g" metadata.namespace)
+        rows=$(matches "$ad" "$g") || { echo "$rows"; return 1; }
+        under "$ad" "$g" spec.commonMetadata.labels >"$iout/labels.$g"
+        artifacts=$(under "$ad" "$g" spec.artifacts | awk -F '\t' '$1 ~ /^[0-9]+\.name$/ { print $2 }')
+        printf '%s\n' "$rows" | while IFS='	' read -r var value; do
+            [ -n "$value" ] || continue
+            for a in $artifacts; do
+                while :; do
+                    case $a in *"{$var}"*) a="${a%%"{$var}"*}$value${a#*"{$var}"}" ;; *) break ;; esac
+                done
+                printf '%s\t%s\t%s\t%s\t%s\n' "$g" "$gns" "$a" "$var" "$value" >>"$iout/list"
+            done
+        done
+    done
+    # One provider per line of the list, named as the real one, with the generator's labels.
+    awk -F '\t' -v out="$iout" -v pname="$pname" -v rns="$rns" '
+        function q(v) { gsub(/\\/, "\\\\", v); gsub(/"/, "\\\"", v); return "\"" v "\"" }
+        FILENAME != out "/list" { g = FILENAME; sub(/.*\/labels\./, "", g); labels[g] = labels[g] "    " q($1) ": " q($2) "\n"; next }
+        {
+            f = out "/" FNR ".yaml"
+            printf "apiVersion: fluxcd.controlplane.io/v1\nkind: ResourceSetInputProvider\n" > f
+            printf "metadata:\n  name: %s\n  namespace: %s\n", q(pname), q(rns) > f
+            printf "spec:\n  type: Static\n  defaultValues:\n    id: \"%d\"\n", FNR > f
+            printf "    name: %s\n    namespace: %s\n", q($3), q($2) > f
+            printf "    revision: \"latest@sha256:%064d\"\n", 0 > f
+            printf "%s    %s: %s\n", labels[$1], q($4), q($5) > f
+            close(f)
+        }' "$iout"/labels.* "$iout/list" 2>/dev/null
+    return 0
+)
+
+# render_cluster NAME: render and validate clusters/NAME. Prints failures; returns 1 on any.
+render_cluster() {
+    c=$1 cdir=$tmp/$1 bad=0
+    mkdir -p "$cdir/roots"
+    # Pass 1: every root, as kustomize renders it, following the Flux Kustomizations.
+    queue="clusters/$c" seen="" nroots=0
+    while [ -n "$queue" ]; do
+        path=${queue%% *}
+        case $queue in *" "*) queue=${queue#* } ;; *) queue="" ;; esac
+        case " $seen " in *" $path "*) continue ;; esac
+        seen="$seen $path" nroots=$((nroots + 1))
+        raw=$cdir/roots/$nroots.raw
+        echo "$path" >"$cdir/roots/$nroots.path"
+        if [ ! -f "$root/$path/kustomization.yaml" ]; then
+            echo "clusters/$c: $path has no kustomization.yaml"; bad=1; continue
+        fi
+        if ! kubectl kustomize "$root/$path" >"$raw" 2>"$cdir/err"; then
+            echo "clusters/$c: kubectl kustomize $path failed:"; cat "$cdir/err"; bad=1; continue
+        fi
+        split "$cdir/roots/$nroots" <"$raw"
+        for k in $(docs "$cdir/roots/$nroots" Kustomization kustomize.toolkit.fluxcd.io); do
+            [ "$(get "$cdir/roots/$nroots" "$k" spec.sourceRef.kind)" = GitRepository ] || continue
+            [ "$(get "$cdir/roots/$nroots" "$k" spec.sourceRef.name)" = flux-system ] || continue
+            next=$(get "$cdir/roots/$nroots" "$k" spec.path)
+            next=${next#./} next=${next%/}
+            queue="${queue:+$queue }${next:-.}"
+        done
+    done
+    [ $bad = 0 ] || return 1
+
+    # The substitution variables: placeholders, then the cluster's own cluster-settings.
+    runtime_info "$c"
+    i=1
+    while [ $i -le $nroots ]; do
+        for m in $(docs "$cdir/roots/$i" ConfigMap); do
+            [ "$(get "$cdir/roots/$i" "$m" metadata.name)" = cluster-settings ] || continue
+            under "$cdir/roots/$i" "$m" data >"$cdir/settings"
+            while IFS='	' read -r k v; do
+                case $k in *[!A-Za-z0-9_]*|'') continue ;; esac
+                eval "$k=\$v; export $k"
+            done <"$cdir/settings"
+        done
+        i=$((i + 1))
+    done
+
+    # Pass 2: substitute each root, as the Kustomization that applies it does.
+    : >"$cdir/applied.yaml"
+    i=1
+    while [ $i -le $nroots ]; do
+        if flux envsubst --strict <"$cdir/roots/$i.raw" >"$cdir/roots/$i.yaml" 2>"$cdir/err"; then
+            { cat "$cdir/roots/$i.yaml"; echo "---"; } >>"$cdir/applied.yaml"
+        else
+            echo "clusters/$c: flux envsubst $(cat "$cdir/roots/$i.path") failed:"; cat "$cdir/err"; bad=1
+        fi
+        i=$((i + 1))
+    done
+    [ $bad = 0 ] || return 1
+    split "$cdir/all" <"$cdir/applied.yaml"
+
+    # Everything to validate: the applied objects except SOPS-encrypted Secrets, and
+    # what each ResourceSet generates.
+    cp "$cdir/all/stream.yaml" "$cdir/check.yaml"
+    nrsets=0
+    for r in $(docs "$cdir/all" ResourceSet fluxcd.controlplane.io); do
+        nrsets=$((nrsets + 1))
+        rname=$(get "$cdir/all" "$r" metadata.name) rns=$(get "$cdir/all" "$r" metadata.namespace)
+        label="clusters/$c: ResourceSet $rns/$rname"
+        from=$(under "$cdir/all" "$r" spec.inputsFrom)
+        case $from in *selector*)
+            echo "$label: inputsFrom by selector does not render offline"; bad=1; continue ;;
+        esac
+        providers=$(printf '%s\n' "$from" | awk -F '\t' '$1 ~ /^[0-9]+\.name$/ { print $2 }')
+        if [ -z "$from" ]; then
+            if ! $op build rset -f "$cdir/all/$r.yaml" >>"$cdir/check.yaml" 2>"$cdir/err"; then
+                echo "$label does not build:"; cat "$cdir/err"; bad=1
+            fi
+            echo "---" >>"$cdir/check.yaml"
+            continue
+        fi
+        for pname in $providers; do
+            idir=$cdir/inputs/$r/$pname
+            if ! inputs_for "$cdir/all" "$rns" "$pname" "$idir" >"$cdir/err"; then
+                printf '%s: ' "$label"; cat "$cdir/err"; bad=1; continue
+            fi
+            for f in "$idir"/*.yaml; do
+                [ -f "$f" ] || continue
+                if ! $op build rset -f "$cdir/all/$r.yaml" --inputs-from-provider "$f" >>"$cdir/check.yaml" 2>"$cdir/err"; then
+                    echo "$label does not build with input $(grep '^    name:' "$f" | head -n 1 | sed 's/^    name: //'):"
+                    cat "$cdir/err"; bad=1
+                fi
+                echo "---" >>"$cdir/check.yaml"
+            done
+        done
+    done
+    [ $bad = 0 ] || return 1
+
+    # Pass 3: what each Flux Kustomization on an ExternalArtifact applies, such as the
+    # ones the apps and component ResourceSets generate. Its artifact is rebuilt from the
+    # ArtifactGenerators' copy rules; flux build kustomization builds the artifact's path as
+    # the Kustomization would (its patches and labels), and flux envsubst --strict
+    # substitutes it when it has postBuild, with the same variables as the roots plus
+    # its own postBuild.substitute.
+    split "$cdir/gen" <"$cdir/check.yaml"
+    if ! artifact_copies "$cdir/all" "$cdir/copies" >"$cdir/err"; then
+        printf 'clusters/%s: ' "$c"; cat "$cdir/err"; return 1
+    fi
+    ngen=0
+    for k in $(docs "$cdir/gen" Kustomization kustomize.toolkit.fluxcd.io); do
+        [ "$(get "$cdir/gen" "$k" spec.sourceRef.kind)" = ExternalArtifact ] || continue
+        ngen=$((ngen + 1))
+        kname=$(get "$cdir/gen" "$k" metadata.name) kns=$(get "$cdir/gen" "$k" metadata.namespace)
+        aname=$(get "$cdir/gen" "$k" spec.sourceRef.name)
+        kpath=$(get "$cdir/gen" "$k" spec.path)
+        label="clusters/$c: Kustomization $kns/$kname"
+        folder=$(artifact_folder "$cdir/copies" "$aname" "$kpath")
+        if [ -z "$folder" ]; then
+            echo "$label: no ArtifactGenerator copies a repo folder to path ${kpath:-./} of $aname"; bad=1; continue
+        fi
+        # flux build rewrites the kustomization.yaml it builds, so it builds a copy: the
+        # artifact as the generator packs it, so a reference outside it fails as on a cluster.
+        art=$cdir/artifacts/$k
+        while IFS='	' read -r an from to; do
+            [ "$an" = "$aname" ] && [ -d "$root/$from" ] || continue
+            mkdir -p "$art/$to" && cp -R "$root/$from/." "$art/$to/"
+        done <"$cdir/copies"
+        kpath=${kpath#./} kpath=${kpath%/}
+        if ! flux build kustomization "$kname" --path "$art/$kpath" --kustomization-file "$cdir/gen/$k.yaml" \
+                --dry-run >"$cdir/ks.yaml" 2>"$cdir/err"; then
+            echo "$label ($folder) does not build:"; cat "$cdir/err"; bad=1; continue
+        fi
+        if [ -n "$(under "$cdir/gen" "$k" spec.postBuild)" ]; then
+            under "$cdir/gen" "$k" spec.postBuild.substitute >"$cdir/substitute"
+            if ! (
+                while IFS='	' read -r sk sv; do
+                    case $sk in *[!A-Za-z0-9_]*|'') continue ;; esac
+                    eval "$sk=\$sv; export $sk"
+                done <"$cdir/substitute"
+                flux envsubst --strict <"$cdir/ks.yaml" >"$cdir/ks.sub" 2>"$cdir/err"
+            ); then
+                echo "$label ($folder) does not build:"; cat "$cdir/err"; bad=1; continue
+            fi
+        else
+            cp "$cdir/ks.yaml" "$cdir/ks.sub"
+        fi
+        # SOPS-encrypted Secrets stay out, as for the roots.
+        split "$cdir/ks" <"$cdir/ks.sub"
+        { cat "$cdir/ks/stream.yaml"; echo "---"; } >>"$cdir/check.yaml"
+        rm -rf "$cdir/ks"
+    done
+    [ $bad = 0 ] || return 1
+
+    skips=""
+    for k in $ALLOW_NO_SCHEMA; do skips="$skips --skip-kind $k"; done
+    if ! $schema validate "$cdir/check.yaml" --schema-location "$catalog" $skips >"$cdir/out" 2>&1; then
+        echo "clusters/$c: the rendered objects do not match their schemas:"
+        sed -e 's|^[^ ]*check\.yaml - ||' -e '/^Summary:/d' "$cdir/out"
+        return 1
+    fi
+    # flux-schema ends with "Summary: ... - Valid: N, Invalid: 0, Skipped: M".
+    valid=$(sed -n 's/^Summary:.*Valid: \([0-9]*\).*/\1/p' "$cdir/out")
+    if [ -n "$keep" ]; then cp "$cdir/check.yaml" "$keep/$c.yaml"; fi
+    echo "clusters/$c: $nroots roots, $nrsets ResourceSets and $ngen generated Kustomizations render to $valid valid objects."
+}
+
+clusters=""
+for k in "$root"/clusters/*/kustomization.yaml; do
+    [ -f "$k" ] || continue
+    c=${k%/kustomization.yaml} c=${c##*/}
+    clusters="$clusters $c"
+done
+if [ -z "$clusters" ]; then echo "No clusters/<cluster>/kustomization.yaml under $root"; exit 1; fi
+# The clusters render in parallel, each in its own subshell, so one cluster's
+# cluster-settings never reach the next; their reports print in order.
+for c in $clusters; do
+    (render_cluster "$c" >"$tmp/$c.report" 2>&1; echo $? >"$tmp/$c.status") &
+done
+wait
+for c in $clusters; do
+    cat "$tmp/$c.report"
+    [ "$(cat "$tmp/$c.status")" = 0 ] || failed=1
+done
+exit $failed

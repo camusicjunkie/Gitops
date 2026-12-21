@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Fail when a change deletes a reconciler or stateful object from the cluster.
+
+Flux sees a rename as a delete plus a create, so renaming a HelmRelease, Kustomization
+or ResourceSet prunes everything it owned, and removing a PersistentVolumeClaim, CNPG
+Cluster or StatefulSet loses its data. This compares HEAD with --base and lists each
+such object, by kind/namespace/name, that is in --base and not in HEAD.
+
+The ResourceSets generate a Kustomization for each apps/<app>/<folder> that the
+ArtifactGenerators in shared/resourcesets/generators match (app, controllers and configs),
+so removing one of those folders is flagged too, as apps/<app>. That Kustomization orphans
+what it applied, so workloads and PVCs stay, but the app's ServiceAccounts, RoleBinding,
+allow-nothing and allow-same-namespace AuthorizationPolicies and its harbor-ca and
+harbor-pull copies are deleted.
+
+An intended deletion passes with a trailer in any commit from --base to HEAD, one per
+object or app folder: "Allow-Delete: HelmRelease/stigman/stigman", "Allow-Delete: apps/demo".
+
+Runs in CI only, against the merge request or pull request base: the pre-commit hook
+cannot see the commit message. Needs git, python3 and PyYAML, and the history back to
+--base (a full clone, not a shallow one).
+Usage: python scripts/validate-deletions --base <rev> [--root <folder>]
+"""
+import subprocess
+import sys
+
+import yaml
+
+import repo
+
+# The kinds this check guards, by (API group, kind). Kustomize's own kustomization.yaml
+# is also kind Kustomization, so the group tells them apart.
+GUARDED = {
+    ("helm.toolkit.fluxcd.io", "HelmRelease"),
+    ("kustomize.toolkit.fluxcd.io", "Kustomization"),
+    ("fluxcd.controlplane.io", "ResourceSet"),
+    ("", "PersistentVolumeClaim"),
+    ("postgresql.cnpg.io", "Cluster"),
+    ("apps", "StatefulSet"),
+}
+
+# The ArtifactGenerators whose apps/{<variable>}/<folder> pathPattern and copy sources name
+# the folders a ResourceSet turns into Kustomizations (app, controllers, configs today).
+GENERATORS = "shared/resourcesets/generators/"
+
+# What removing such a folder still deletes: the generated Kustomizations orphan what they
+# applied (deletionPolicy: Orphan, ADR 0005), but the apps and namespaces ResourceSets
+# delete what they made for the app (README "Retire an app").
+FOLDER_LOSS = (" (deletionPolicy: Orphan keeps their workloads and PVCs) and, for an app, its "
+               "ServiceAccounts, RoleBinding, allow-nothing and allow-same-namespace "
+               "AuthorizationPolicies and its harbor-ca and harbor-pull copies.")
+
+TRAILER = "Allow-Delete"
+
+# Both trees are parsed, vendored CRDs included; libyaml keeps that to seconds.
+LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", root, *args], check=True,
+                          capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def tree_files(root, rev):
+    """Return every file path in rev's tree, repo-relative."""
+    return git(root, "ls-tree", "-r", "--name-only", "-z", rev).split("\0")[:-1]
+
+
+def is_checked_yaml(path):
+    """True for a YAML file outside dot folders and the top-level skip folders, the files
+    repo.yaml_files() would yield from a checkout."""
+    return (path.endswith((".yaml", ".yml"))
+            and not repo.skipped_folder(path.split("/")[:-1], repo.SKIP_DIRS))
+
+
+def read_files(root, rev, paths):
+    """Yield (path, text) for each path in rev's tree, read with one git call."""
+    request = "".join(f"{rev}:{path}\n" for path in paths).encode("utf-8")
+    out = subprocess.run(["git", "-C", root, "cat-file", "--batch"], input=request,
+                         check=True, capture_output=True).stdout
+    pos = 0
+    for path in paths:
+        end = out.index(b"\n", pos)
+        size = int(out[pos:end].split()[2])  # "<sha> blob <size>"
+        yield path, out[end + 1:end + 1 + size].decode("utf-8", errors="replace")
+        pos = end + 1 + size + 1  # the content is followed by a newline
+
+
+def guarded_objects(root, rev):
+    """Return {kind/namespace/name: path} for every guarded object in rev's tree."""
+    objects = {}
+    paths = [p for p in tree_files(root, rev) if is_checked_yaml(p)]
+    for path, text in read_files(root, rev, paths):
+        try:
+            docs = list(yaml.load_all(text, Loader=LOADER))
+        except yaml.YAMLError:
+            continue  # validate-manifests reports files that do not parse.
+        for doc in docs:
+            if not any(repo.is_kind(doc, group, kind) for group, kind in GUARDED):
+                continue
+            meta = doc.get("metadata") or {}
+            parts = [doc["kind"], meta.get("namespace"), meta.get("name")]
+            objects["/".join(str(p) for p in parts if p)] = path
+    return objects
+
+
+def generated_names(root, rev):
+    """Return the <folder> names of the apps/{<variable>}/<folder> paths that rev's
+    ArtifactGenerators match (pathPattern) or pack (copy from)."""
+    paths = [p for p in tree_files(root, rev)
+             if p.startswith(GENERATORS) and p.endswith((".yaml", ".yml"))]
+    names = set()
+    for _, text in read_files(root, rev, paths):
+        try:
+            docs = list(yaml.load_all(text, Loader=LOADER))
+        except yaml.YAMLError:
+            continue
+        for doc in docs:
+            if not repo.is_kind(doc, "source.extensions.fluxcd.io", "ArtifactGenerator"):
+                continue
+            spec = doc.get("spec") or {}
+            patterns = [spec.get("pathPattern")] + [
+                c.get("from") for a in spec.get("artifacts") or [] for c in a.get("copy") or []]
+            for pattern in patterns:
+                parts = str(pattern or "").split("/")
+                if parts[0].startswith("@"):
+                    parts = parts[1:]  # the source alias, e.g. @repo
+                if (len(parts) > 2 and parts[0] == "apps" and parts[1].startswith("{")
+                        and not any(c in parts[2] for c in "{*")):
+                    names.add(parts[2])
+    return names
+
+
+def generated_folders(paths, names):
+    """Return {apps/<app>: {apps/<app>/<folder>, ...}} for the folders, one of names, that
+    a Kustomization is generated for."""
+    apps = {}
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) > 3 and parts[0] == "apps" and parts[2] in names:
+            apps.setdefault(f"apps/{parts[1]}", set()).add("/".join(parts[:3]))
+    return apps
+
+
+def allow_delete_trailers(root, base):
+    """Return the Allow-Delete trailer values of every commit from base to HEAD."""
+    out = git(root, "log", f"--format=%(trailers:key={TRAILER},valueonly)", f"{base}..HEAD")
+    return {line.strip() for line in out.splitlines() if line.strip()}
+
+
+def has_commit(root, rev):
+    try:
+        git(root, "cat-file", "-e", f"{rev}^{{commit}}")
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
+def main():
+    args = repo.parse_args(__doc__, ("--base", {"required": True,
+                                                "help": "revision to compare HEAD with"}))
+    root, base = args.root, args.base
+    try:
+        git(root, "rev-parse", "--git-dir")
+    except subprocess.CalledProcessError as err:
+        print(f"git cannot read {root}: {err.stderr.strip()}")
+        return 1
+    if not has_commit(root, base):
+        print(f"Base revision {base} is not in this clone; "
+              "fetch the full history (GIT_DEPTH: 0, fetch-depth: 0).")
+        return 1
+    deleted = {}  # trailer value: what the cluster loses
+    before, after = guarded_objects(root, base), guarded_objects(root, "HEAD")
+    for key in before.keys() - after.keys():
+        deleted[key] = f"Deletes {key} from the cluster (was {before[key]})."
+    # The base's generators made the Kustomizations a removed folder would delete.
+    names = generated_names(root, base)
+    before = generated_folders(tree_files(root, base), names)
+    after = generated_folders(tree_files(root, "HEAD"), names)
+    for app, folders in before.items():
+        gone = sorted(folders - after.get(app, set()))
+        if gone:
+            deleted[app] = (f"Removes {app}: Flux deletes the Kustomizations generated for "
+                            f"{', '.join(gone)}{FOLDER_LOSS}")
+    allow = allow_delete_trailers(root, base)
+    fail = 0
+    for key in sorted(deleted):
+        if key in allow:
+            print(f"Allowed by trailer: {TRAILER}: {key}")
+            continue
+        print(deleted[key])
+        print(f"  To allow it, add this trailer to a commit: {TRAILER}: {key}")
+        fail = 1
+    if not fail:
+        print("No reconciler or stateful object is deleted.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

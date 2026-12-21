@@ -7,5 +7,5 @@ resources:
   - generators
   - rsip
   - apps.yaml
-  - operator.yaml
+  - operator
   - secret.yaml

@@ -18,6 +18,7 @@ variables:
   TF_VAR_harbor_robot_username: $HARBOR_USERNAME
   TF_VAR_harbor_robot_token: $HARBOR_PASSWORD
   TF_VAR_git_repo_url: ${CI_PROJECT_URL}.git
+  TF_VAR_storage_class: workloadsgeneric               # VKS default class, Immediate binding (#87)
   TF_HTTP_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${CLUSTER}
   TF_HTTP_LOCK_ADDRESS: ${TF_HTTP_ADDRESS}/lock
   TF_HTTP_UNLOCK_ADDRESS: ${TF_HTTP_ADDRESS}/lock
@@ -61,6 +62,7 @@ validate-tofu:
     - tofu fmt -check -recursive
     - tofu init -backend=false -input=false
     - tofu validate
+    - tofu test
 
 # The checks live in scripts/, so GitHub Actions (.github/workflows/validate.yaml) runs the same ones.
 .validate-scripts:
@@ -82,6 +84,12 @@ validate-secrets:
   script:
     - scripts/validate-secrets
 
+# Every Flux Kustomization whose source is this repo sets spec.decryption.
+validate-decryption:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-decryption
+
 # The mechanical rules of README "File and Folder Naming".
 validate-names:
   extends: .validate-scripts
@@ -99,6 +107,36 @@ validate-inventory:
   extends: .validate-scripts
   script:
     - scripts/validate-inventory
+
+# Provider-fed ResourceSets wait for the first export and orphan their Kustomizations (ADR 0005).
+validate-resourcesets:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-resourcesets
+
+# Removed or renamed HelmReleases, Kustomizations, ResourceSets and stateful objects, against
+# the MR's merge base. Merge requests only: an Allow-Delete trailer in the MR lets one through.
+validate-deletions:
+  extends: .validate-scripts
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0                      # the merge base and every MR commit's trailers
+  script:
+    - scripts/validate-deletions --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
+# Renders what Flux applies on each cluster, ResourceSets included, and validates every
+# object against its schema, offline, with Flux's own tools (flux envsubst, flux-operator
+# build rset, flux-schema and the catalog in the image). The image has busybox sh and
+# no Python. It moves to $BUILDAH_IMAGE once that ships the Flux tools
+# (camusicjunkie/container-images#1); the switch is this image line.
+validate-rendered:
+  extends: .validate-rules
+  image:
+    name: ghcr.io/controlplaneio-fluxcd/flux-operator-cli:v0.65.0@sha256:c3ce26a1767542caac39fcae804423cbeda3e599df0d934056dedb5665134d34
+    entrypoint: [""]
+  script:
+    - sh scripts/validate-rendered
 
 # Fixture tests for the scripts: each builds small repos and runs a script with --root.
 test-scripts:

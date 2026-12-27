@@ -7,9 +7,8 @@ create-only `KeycloakRealmImport`, which cannot add clients to a realm that alre
 ## Files
 
 ```
-cronjob.yaml          CronJob that runs config-cli every 30 min (and ad hoc)
-job.yaml              Job that runs it once on apply and on every realm change
-kustomization.yaml    builds the realm ConfigMap from realm/*, copies the CronJob's pod template into the Job
+cronjob.yaml          CronJob that runs config-cli every 5 min (and ad hoc)
+kustomization.yaml    builds the realm ConfigMap from realm/*
 realm/
   realm.yaml          the realm itself (name, enabled)
   clientscopes.yaml   stig-manager:* scopes and the groups scope with its group-membership mapper
@@ -51,9 +50,14 @@ flip-flop on every run. Every client goes in `realm/clients.yaml` and every grou
    Partial export), lift just the new piece into the right file, and strip every `id`,
    `clientScopeId` and `containerId`. Stale UUIDs from an export are the most common cause
    of a broken import.
-3. Commit. Flux recreates `job.yaml`'s Job, because the ConfigMap's hash suffix changes its
-   template, and the import runs right away. `sso-configs` waits for that Job, so a failed
-   import shows as `sso-configs` not Ready.
+3. Commit. The ConfigMap's hash suffix changes the CronJob's template, and the next run,
+   within 5 minutes, imports the change. A failed import does not show in Flux status:
+   check the CronJob's last three failed Jobs (`kubectl -n sso get jobs`) and their logs.
+   There is no run-once Job, because a Failed Job would keep `sso-configs` not Ready until
+   someone deleted it (#94).
+
+On a new cluster the first run makes the `midworld` realm. stigman's API Pod waits for it
+in an init container (`apps/stigman/app/helmrelease.yaml`) instead of crash-looping.
 
 To run it by hand:
 

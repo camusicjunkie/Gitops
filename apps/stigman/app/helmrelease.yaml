@@ -68,3 +68,49 @@ spec:
         - name: internal-ca
           mountPath: /etc/ssl/internal-ca
           readOnly: true
+  # On a new cluster the midworld realm exists only after keycloak-config-cli's
+  # first run (apps/sso/configs/configcli, every 5 min), and the API crash-loops
+  # until then. The chart has no initContainers value, so this adds one that
+  # waits for the realm's discovery document. It runs the API's own image (node),
+  # set by name below so image automation keeps its tag with api.image.tag.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: stigman
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: stigman
+              spec:
+                template:
+                  spec:
+                    initContainers:
+                      - name: wait-for-realm
+                        image: stigman-wait-for-realm
+                        command:
+                          - node
+                          - -e
+                          - |
+                            const url = process.env.REALM_URL + "/.well-known/openid-configuration";
+                            (async () => {
+                              for (;;) {
+                                try {
+                                  const res = await fetch(url);
+                                  if (res.ok) process.exit(0);
+                                  console.log("realm not ready: HTTP " + res.status);
+                                } catch (err) {
+                                  console.log("keycloak not reachable: " + err.message);
+                                }
+                                await new Promise((r) => setTimeout(r, 5000));
+                              }
+                            })();
+                        env:
+                          - name: REALM_URL
+                            value: http://keycloak-service.sso.svc.cluster.local:8080/realms/midworld
+        images:
+          - name: stigman-wait-for-realm
+            newName: ${HARBOR_HOST}/${HARBOR_PROJECT}/stigman/stig-manager
+            newTag: "1.6.20" # {"$imagepolicy": "flux-system:stig-manager:tag"}

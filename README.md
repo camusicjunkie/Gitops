@@ -185,6 +185,17 @@ To onboard a new application `my-service`:
 6. **Admit your callers**: the `apps` `ResourceSet` gives the namespace two AuthorizationPolicies, `allow-nothing` and `allow-same-namespace`, so ztunnel refuses every inbound connection from another namespace (ADR 0003). `authorizationpolicy.yaml` admits each caller the app needs: its `selector` picks the app's pods, and each rule names the caller's ServiceAccount (`cluster.local/ns/<ns>/sa/<sa>`) and the container port. An app with an HTTPRoute needs at least the gateway, `cluster.local/ns/istio-system/sa/main-gateway-istio`, on the port the route's Service targets (`apps/stigman/app/authorizationpolicy.yaml` is an example). A caller outside the mesh has no identity, so it can only be admitted by port. A refused connection shows up in the ztunnel logs as `connection closed due to policy rejection`. Calls the app makes to other namespaces are the callee's to allow.
 7. **Commit and push to Git**: You do **not** need to touch `clusters/` by hand; the generator writes the one file there that changes.
 
+### Sign in through Keycloak
+
+An app that signs in through the `midworld` realm also needs:
+
+1. **A client in the realm**, in `apps/sso/configs/configcli/realm/clients.yaml`, with redirect URIs and web origins built from `https://my-service.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`. Every client goes in that one file: keycloak-config-cli treats each file's `clients:` list as the complete set, so a client in a second file deletes the others. Roles go in `roles.yaml`, groups in `groups.yaml` ([configcli readme](apps/sso/configs/configcli/readme.md)).
+2. **The client secret twice**, for a confidential client: a SOPS Secret in `apps/sso/configs/configcli/secrets/`, passed to the CronJob as an environment variable and written into `clients.yaml` as `$(MY_SERVICE_CLIENT_SECRET)`, and a Secret in `my-service` that the app reads. Add the pair to **Pairs** under [Secrets Management](#secrets-management-sops--age).
+3. **A way to reach Keycloak.** By default give the app the public issuer, `https://keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}/realms/midworld`, through the gateway, and trust the internal CA with a cert-manager `Certificate` whose Secret holds its `ca.crt`, as headlamp does (`apps/headlamp/configs/`). The in-cluster URL, `http://keycloak-service.sso.svc.cluster.local:8080/realms/midworld`, works only for an app that also takes a separate browser-facing URL, because tokens always carry the public issuer: stigman does this with `api.oidc.clientProvider`. That app's ServiceAccount must also be added to `apps/sso/configs/authorizationpolicies/keycloak.yaml`, or ztunnel refuses the call.
+4. **A startup wait, only if the app needs the realm when it starts.** On a new cluster the realm exists only after keycloak-config-cli's first run (every 5 min), and Flux cannot order an app after it. An app that looks Keycloak up only at login, or keeps retrying, needs nothing, as headlamp and flux-web don't. To find out, start the app with the realm missing (delete it on the lab). If it crash-loops or stays broken, give its Pod an init container that polls `<issuer>/.well-known/openid-configuration` until it answers, through the chart's `initContainers` value or a `HelmRelease` `postRenderers` patch, as `apps/stigman/app/helmrelease.yaml` does. Its image must come from Harbor, like every other.
+
+Keycloak's users and group memberships live in its database, not in Git, so a new cluster color starts without them (#96).
+
 ### Retire an app
 
 1. **Remove `apps/<app>/`** and push. The `apps` `ResourceSet` deletes the app's Kustomization with `deletionPolicy: Orphan`, so its workloads, Services and PVCs keep running (ADR 0005). It also deletes the app's ServiceAccounts, RoleBinding and the `allow-nothing` and `allow-same-namespace` AuthorizationPolicies, so the namespace is open to the whole mesh, and the `namespaces` `ResourceSet` deletes its `harbor-ca` and `harbor-pull` copies, so a pod that restarts can't pull its image.
@@ -305,6 +316,8 @@ Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management c
 1. **Build & Verify**: Trigger the pipeline with `CLUSTER=<network>-<env>-<new-color>`. `smoke-test` verifies every app over HTTPS against the new cluster's gateway IP (`--resolve`) before DNS changes.
 2. **Cut Over / Roll Back**: Repoint the wildcard DNS record (`*.<apps-subdomain>.<network-domain>`) to the new cluster's gateway IP (or back to the old IP to roll back).
 3. **Retire Old Color**: Delete the old CAPI `Cluster` manifest from your management repo, then delete its state under **Operate → Terraform states** in GitLab.
+
+The new color's Keycloak starts with an empty database: local users and group memberships do not move across (#96).
 
 ---
 

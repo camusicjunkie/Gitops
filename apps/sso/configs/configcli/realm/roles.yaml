@@ -7,9 +7,9 @@ roles:
         realm:
           - offline_access
           - uma_authorization
+        # No stigman role here: AD federation grants them (userfederation.yaml,
+        # groups.yaml).
         client:
-          stigman:
-            - user
           account:
             - manage-account
             - view-profile

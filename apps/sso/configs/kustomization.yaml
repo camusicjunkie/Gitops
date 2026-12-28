@@ -4,6 +4,7 @@ resources:
   - database
   - secret.yaml
   - keycloak.yaml
+  - activedirectoryca.yaml
   - configcli
   - httproute.yaml
   - networkpolicy.yaml

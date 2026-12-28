@@ -11,15 +11,30 @@
 # untouched by config-cli (remote-state only purges config-cli-managed resources;
 # memberships aren't managed). Group names are plain (no path); the group-membership
 # mapper in clientscopes.yaml has full.path=false.
+#
+# A group's members come from ONE place: added by hand in Keycloak, or read from the AD
+# group of the same name. A group with hand-added members MUST be excluded in
+# groups.ldap.filter in userfederation.yaml, or that AD group would grant it.
 realm: midworld
 groups:
   # Flux UI admins. k8s side: ClusterRoleBinding flux-web-admins -> Group
   # "flux-admins" (PLAIN name — Flux UI impersonates the user with the claim value
   # as-is) at infrastructure/controllers/flux-web-rbac.yaml.
+  # Members are added by hand.
   - name: flux-admins
 
   # Headlamp admins — cluster-admin via the Headlamp UI. Dedicated to Headlamp,
   # NOT shared with any other app. k8s side: ClusterRoleBinding headlamp-admins ->
   # Group "oidc:headlamp-admins" (the kube-apiserver adds the "oidc:" prefix via
   # --oidc-groups-prefix) at apps/headlamp/controllers/clusterrolebinding.yaml.
+  # Members are added by hand.
   - name: headlamp-admins
+
+  # stigman admins. Members come from the AD group of the same name, through the group
+  # mapper in userfederation.yaml. CHANGEME: must equal that AD group's cn.
+  - name: CHANGEME-stigman-admins
+    clientRoles:
+      stigman:
+        - admin
+        - user
+        - create_collection

@@ -1,0 +1,228 @@
+# Fragment: midworld realm USER FEDERATION. All three Active Directory providers live
+# in this ONE file, for the same reason as every client and group (see groups.yaml).
+#
+# Everything site-specific is a dummy: example.internal hosts, and CHANGEME in every DN
+# and AD group name. The real values are edited in the work-side copy; the checklist is
+# in ../readme.md.
+#
+# The providers differ only in priority, users DN, username attribute and the stigman
+# role mapper, so the first one names its parts with YAML anchors (&name) and the others
+# reuse them (*name). One edit changes all three.
+#
+# config-cli matches providers and mappers by NAME. Keycloak adds its own default mappers
+# to a new provider; the ones wanted here keep Keycloak's names ("username", "full name",
+# "creation date", ...), and config-cli deletes the rest. Renaming a provider deletes it
+# with every user imported through it.
+realm: midworld
+components:
+  org.keycloak.storage.UserStorageProvider:
+    # Admin accounts in the new OU.
+    - name: Active Directory - Server Admins
+      providerId: ldap
+      config: &shared
+        enabled: ["true"]
+        priority: ["0"]
+        vendor: ["ad"]
+        editMode: ["READ_ONLY"]
+        importEnabled: ["true"]
+        syncRegistrations: ["true"]
+        removeInvalidUsersEnabled: ["true"]
+        # One or more domain controllers, separated by spaces.
+        connectionUrl: ["ldap://dc01.example.internal:389 ldap://dc02.example.internal:389"]
+        # StartTLS on 389, checked against the CA in activedirectoryca.yaml.
+        startTls: ["true"]
+        useTruststoreSpi: ["always"]
+        authType: ["simple"]
+        # One bind account for all three. Its password is in secrets/activedirectory.yaml.
+        bindDn: ["CN=CHANGEME-keycloak-bind,OU=CHANGEME-service-accounts,DC=example,DC=internal"]
+        bindCredential: ["$(AD_BIND_PASSWORD)"]
+        usersDn: ["OU=CHANGEME-server-admins,DC=example,DC=internal"]
+        # Do not change a username attribute: stigman matches its in-app grants by
+        # preferred_username.
+        usernameLDAPAttribute: ["samAccountName"]
+        uuidLDAPAttribute: ["objectGUID"]
+        rdnLDAPAttribute: ["cn"]
+        userObjectClasses: ["person, organizationalPerson, user"]
+        searchScope: ["2"]              # subtree
+        pagination: ["true"]
+        fullSyncPeriod: ["-1"]          # never
+        changedSyncPeriod: ["86400"]    # daily
+        connectionTimeout: ["3000"]
+        readTimeout: ["5000"]
+        connectionPooling: ["false"]    # Keycloak refuses pooling with StartTLS
+        cachePolicy: ["DEFAULT"]
+        trustEmail: ["false"]
+        validatePasswordPolicy: ["false"]
+        usePasswordModifyExtendedOp: ["false"]
+        allowKerberosAuthentication: ["false"]
+        useKerberosForPasswordAuthentication: ["false"]
+        krbPrincipalAttribute: ["userPrincipalName"]
+      subComponents:
+        org.keycloak.storage.ldap.mappers.LDAPStorageMapper:
+          - name: username
+            providerId: user-attribute-ldap-mapper
+            config: &samaccountname
+              ldap.attribute: ["samAccountName"]
+              user.model.attribute: ["username"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["false"]
+              is.mandatory.in.ldap: ["true"]
+          - &email
+            name: email
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["mail"]
+              user.model.attribute: ["email"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["false"]
+              is.mandatory.in.ldap: ["false"]
+          - &firstname
+            name: first name
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["givenName"]
+              user.model.attribute: ["firstName"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["true"]
+              is.mandatory.in.ldap: ["true"]
+          - &lastname
+            name: last name
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["sn"]
+              user.model.attribute: ["lastName"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["true"]
+              is.mandatory.in.ldap: ["true"]
+          # Smart card sign-in (#99) looks users up by this attribute.
+          - &upn
+            name: upn
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["userPrincipalName"]
+              user.model.attribute: ["upn"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["true"]
+              is.mandatory.in.ldap: ["false"]
+          - &creationdate
+            name: creation date
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["whenCreated"]
+              user.model.attribute: ["createTimestamp"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["true"]
+              is.mandatory.in.ldap: ["false"]
+          - &modifydate
+            name: modify date
+            providerId: user-attribute-ldap-mapper
+            config:
+              ldap.attribute: ["whenChanged"]
+              user.model.attribute: ["modifyTimestamp"]
+              read.only: ["true"]
+              always.read.value.from.ldap: ["true"]
+              is.mandatory.in.ldap: ["false"]
+          # Splits cn at its last space into first and last name, on top of the two
+          # mappers above, so a "Last, First" cn comes out swapped.
+          - &fullname
+            name: full name
+            providerId: full-name-ldap-mapper
+            config:
+              ldap.full.name.attribute: ["cn"]
+              read.only: ["true"]
+              write.only: ["false"]
+          # Takes the account's enabled state from AD.
+          - &accountcontrols
+            name: MSAD account controls
+            providerId: msad-user-account-control-mapper
+            config:
+              always.read.enabled.value.from.ldap: ["true"]
+          - &emailverified
+            name: email verified
+            providerId: hardcoded-attribute-mapper
+            config:
+              user.model.attribute: ["emailVerified"]
+              attribute.value: ["true"]
+          - &kerberosprincipal
+            name: Kerberos principal attribute mapper
+            providerId: kerberos-principal-attribute-mapper
+          # Matches AD groups to Keycloak groups by name only, and creates the rest.
+          - &group
+            name: group
+            providerId: group-ldap-mapper
+            config:
+              mode: ["READ_ONLY"]
+              groups.dn: ["OU=CHANGEME-groups,DC=example,DC=internal"]
+              groups.path: ["/"]
+              # Every group whose members are added by hand in Keycloak MUST be listed
+              # here, or an AD group of the same name would grant it. Keep in step with
+              # groups.yaml.
+              groups.ldap.filter: ["(!(|(cn=flux-admins)(cn=headlamp-admins)))"]
+              group.name.ldap.attribute: ["cn"]
+              group.object.classes: ["group"]
+              membership.ldap.attribute: ["member"]
+              membership.attribute.type: ["DN"]
+              membership.user.ldap.attribute: ["samAccountName"]
+              memberof.ldap.attribute: ["memberOf"]
+              user.roles.retrieve.strategy: ["LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY"]
+              preserve.group.inheritance: ["false"]
+              ignore.missing.groups: ["false"]
+              drop.non.existing.groups.during.sync: ["false"]
+
+    # Admin accounts still in the old OU. Remove this provider once every admin account
+    # has moved to the new one.
+    - name: Active Directory - Server Admins Old
+      providerId: ldap
+      config:
+        <<: *shared
+        priority: ["1"]
+        usersDn: ["OU=CHANGEME-server-admins-old,DC=example,DC=internal"]
+      subComponents:
+        org.keycloak.storage.ldap.mappers.LDAPStorageMapper:
+          - name: username
+            providerId: user-attribute-ldap-mapper
+            config: *samaccountname
+          - *email
+          - *firstname
+          - *lastname
+          - *upn
+          - *creationdate
+          - *modifydate
+          - *fullname
+          - *accountcontrols
+          - *emailverified
+          - *kerberosprincipal
+          - *group
+
+    # Regular accounts. They sign in with their UPN and are the only ones given the
+    # stigman `user` role; admin accounts get stigman roles only from the stigman admin
+    # group (groups.yaml).
+    - name: Active Directory - Users
+      providerId: ldap
+      config:
+        <<: *shared
+        priority: ["2"]
+        usersDn: ["OU=CHANGEME-users,DC=example,DC=internal"]
+        usernameLDAPAttribute: ["userPrincipalName"]
+      subComponents:
+        org.keycloak.storage.ldap.mappers.LDAPStorageMapper:
+          - name: username
+            providerId: user-attribute-ldap-mapper
+            config:
+              <<: *samaccountname
+              ldap.attribute: ["userPrincipalName"]
+          - *email
+          - *firstname
+          - *lastname
+          - *upn
+          - *creationdate
+          - *modifydate
+          - *fullname
+          - *accountcontrols
+          - *emailverified
+          - *kerberosprincipal
+          - *group
+          - name: stigman user role
+            providerId: hardcoded-ldap-role-mapper
+            config:
+              role: ["stigman.user"]

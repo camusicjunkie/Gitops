@@ -194,7 +194,7 @@ An app that signs in through the `midworld` realm also needs:
 3. **A way to reach Keycloak.** By default give the app the public issuer, `https://keycloak.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}/realms/midworld`, through the gateway, and trust the internal CA with a cert-manager `Certificate` whose Secret holds its `ca.crt`, as headlamp does (`apps/headlamp/configs/`). The in-cluster URL, `http://keycloak-service.sso.svc.cluster.local:8080/realms/midworld`, works only for an app that also takes a separate browser-facing URL, because tokens always carry the public issuer: stigman does this with `api.oidc.clientProvider`. That app's ServiceAccount must also be added to `apps/sso/configs/authorizationpolicies/keycloak.yaml`, or ztunnel refuses the call.
 4. **A startup wait, only if the app needs the realm when it starts.** On a new cluster the realm exists only after keycloak-config-cli's first run (every 5 min), and Flux cannot order an app after it. An app that looks Keycloak up only at login, or keeps retrying, needs nothing, as headlamp and flux-web don't. To find out, start the app with the realm missing (delete it on the lab). If it crash-loops or stays broken, give its Pod an init container that polls `<issuer>/.well-known/openid-configuration` until it answers, through the chart's `initContainers` value or a `HelmRelease` `postRenderers` patch, as `apps/stigman/app/helmrelease.yaml` does. Its image must come from Harbor, like every other.
 
-Keycloak's users and group memberships live in its database, not in Git, so a new cluster color starts without them (#96).
+People sign in with their Active Directory accounts, through the realm's user federation. A group's members come either from the AD group of the same name or are added by hand in Keycloak; a group with hand-added members must also be excluded in the federation's group filter ([configcli readme](apps/sso/configs/configcli/readme.md#groups-by-hand-or-from-ad-never-both)). Hand-added members live in Keycloak's database, not in Git, so a new cluster color starts without them ([cutover](#bluegreen-cutover--retirement)).
 
 ### Retire an app
 
@@ -315,9 +315,10 @@ Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management c
 
 1. **Build & Verify**: Trigger the pipeline with `CLUSTER=<network>-<env>-<new-color>`. `smoke-test` verifies every app over HTTPS against the new cluster's gateway IP (`--resolve`) before DNS changes.
 2. **Cut Over / Roll Back**: Repoint the wildcard DNS record (`*.<apps-subdomain>.<network-domain>`) to the new cluster's gateway IP (or back to the old IP to roll back).
-3. **Retire Old Color**: Delete the old CAPI `Cluster` manifest from your management repo, then delete its state under **Operate → Terraform states** in GitLab.
+3. **Re-add the Admins**: Once each admin has signed in on the new color, add them again to `flux-admins` and `headlamp-admins` by hand in the Keycloak admin console (realm `midworld`). Until then they have no access to the Flux UI and Headlamp.
+4. **Retire Old Color**: Delete the old CAPI `Cluster` manifest from your management repo, then delete its state under **Operate → Terraform states** in GitLab.
 
-The new color's Keycloak starts with an empty database: local users and group memberships do not move across (#96).
+The new color's Keycloak starts with an empty database. Active Directory users are imported again at their first sign-in, with their AD groups and stigman roles. Local users and hand-added group members do not move across. An admin account that moves out of the `Active Directory - Server Admins Old` OU probably needs step 3 too, on a running cluster: Keycloak may import it as a new user.
 
 ---
 

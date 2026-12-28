@@ -1,0 +1,23 @@
+# The CA that signed the AD domain controllers' certificates, which Keycloak trusts for
+# StartTLS (spec.truststores in keycloak.yaml). A CA certificate is public, so this is
+# not a Secret. This one is a stand-in that signed nothing: replace it with the real CA
+# in the work-side copy (more than one PEM block is fine).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: activedirectory-ca
+  namespace: sso
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBrzCCAVSgAwIBAgIUZX0ul/KlwycYXpizls1eEOHlmDUwCgYIKoZIzj0EAwIw
+    NTEzMDEGA1UEAwwqQ0hBTkdFTUUgc3RhbmQtaW4gQUQgQ0EgKGV4YW1wbGUuaW50
+    ZXJuYWwpMB4XDTI2MTIyODEwMzY0MloXDTM2MTIyNTEwMzY0MlowNTEzMDEGA1UE
+    AwwqQ0hBTkdFTUUgc3RhbmQtaW4gQUQgQ0EgKGV4YW1wbGUuaW50ZXJuYWwpMFkw
+    EwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7q4e10oaSW51OkVWq679fIl9LezAKz0Z
+    UA0a8P6I21VDkjBg9jG0kyL07pHYlSaC6/5p8gDpZZpwa1fEqxy4MaNCMEAwDwYD
+    VR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFP1ZuN4Mvl6o
+    3KbIRM3fW/66gIrAMAoGCCqGSM49BAMCA0kAMEYCIQD1Wq6jLYaLpHHxTROuv4m6
+    Yz48lartMTkSYmoeaG1rFAIhAOzznQI0Hn2a74O8iuJSYlrtzZ/ushNcuC5aD7Jo
+    5oXK
+    -----END CERTIFICATE-----

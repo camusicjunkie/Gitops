@@ -15,8 +15,10 @@ realm/
   clients.yaml        every app client: stigman, flux-web, headlamp
   roles.yaml          realm and client roles
   scopemappings.yaml  scope mappings, including stigman's stig-manager:* scopes
-  groups.yaml         every group: flux-admins, headlamp-admins
+  groups.yaml         every group: flux-admins, headlamp-admins, the stigman admin group
+  userfederation.yaml the three Active Directory providers and their mappers
 secrets/              SOPS-encrypted Secrets the CronJob reads
+  activedirectory.yaml activedirectory-bind: password of the AD bind account
   admin.yaml          keycloak-config-cli-admin: admin API credentials
   fluxweb.yaml        flux-web-client-secret
   headlamp.yaml       headlamp-client-secret
@@ -75,6 +77,62 @@ secret is stored twice, and both copies must hold the same value. Rotate them to
 | :--- | :--- | :--- |
 | `flux-web` | `secrets/fluxweb.yaml` (`flux-web-client-secret`) as `$(FLUX_WEB_CLIENT_SECRET)` | `shared/resourcesets/secret.yaml` (`flux-web-client`, `flux-system`) |
 | `headlamp` | `secrets/headlamp.yaml` (`headlamp-client-secret`) as `$(HEADLAMP_CLIENT_SECRET)` | `apps/headlamp/controllers/secret.yaml` (`headlamp-oidc`, `headlamp`) |
+
+## Active Directory federation
+
+`realm/userfederation.yaml` federates the realm to Active Directory, read-only, through three
+LDAP providers. Keycloak asks them in priority order:
+
+| Provider | Accounts | Username | stigman roles |
+| :--- | :--- | :--- | :--- |
+| `Active Directory - Server Admins` | admin accounts, new OU | `samAccountName` | from the stigman admin group only |
+| `Active Directory - Server Admins Old` | admin accounts, old OU, until all have moved | `samAccountName` | from the stigman admin group only |
+| `Active Directory - Users` | regular accounts | `userPrincipalName` | `user` for everyone, more from the stigman admin group |
+
+- **Users** are imported at their first sign-in, or by a daily sync of changed users.
+  Local users in Keycloak's own database keep working, also while AD is unreachable.
+- **Do not change a username attribute.** stigman matches its in-app grants by
+  `preferred_username`, so a changed username loses them.
+- **Do not rename a provider.** config-cli matches by name, so it would delete the old one with
+  every user imported through it, and with them the hand-added group members.
+- **Names come from `cn`.** The `full name` mapper splits `cn` at its last space, so a directory
+  whose `cn` is `Last, First` shows swapped names. If so, remove that mapper from all three
+  providers; `first name` and `last name` already read `givenName` and `sn`.
+
+### Groups: by hand or from AD, never both
+
+The `group` mapper matches AD groups to Keycloak groups **by name only**, and creates a
+Keycloak group for each AD group it does not find. config-cli leaves those created groups
+alone, because it did not make them.
+
+- **From AD:** the stigman admin group in `realm/groups.yaml` has the name of an AD group, so
+  that AD group's members get its stigman roles.
+- **By hand:** `flux-admins` and `headlamp-admins` get their members in the Keycloak admin
+  console. `groups.ldap.filter` leaves both names out, or anyone who can create an AD group with
+  one of those names could give themselves cluster-admin.
+
+**A new group whose members are added by hand must go into `groups.ldap.filter` in the same
+change.** The three providers share one `group` mapper (a YAML anchor), so there is one filter
+to edit: add another `(cn=<group>)` inside `(!(|...))`.
+
+### Dummies to replace
+
+This repo holds dummy values only. In the work-side copy, replace every one of these before
+Keycloak can reach AD. `git grep -nE 'CHANGEME|example\.internal' -- apps/sso` finds them all
+except the bind password and the certificate, which are encoded.
+
+| File | Field | Replace with |
+| :--- | :--- | :--- |
+| `realm/userfederation.yaml` | `connectionUrl` | the domain controllers, as `ldap://<host>:389` separated by spaces; each host name must be in that server's certificate |
+| `realm/userfederation.yaml` | `bindDn` | DN of the bind account |
+| `realm/userfederation.yaml` | `usersDn`, once in each of the three providers | the OU that holds those accounts |
+| `realm/userfederation.yaml` | `groups.dn` | the OU that holds the AD groups |
+| `realm/groups.yaml` | the group `CHANGEME-stigman-admins` | `cn` of the AD group for stigman admins |
+| `secrets/activedirectory.yaml` | `password` (edit with `sops`) | password of the bind account; config-cli reads one that starts with `{` or `[` as YAML, and expands `$(...)` in it, so avoid both |
+| `../activedirectoryca.yaml` | `ca.crt` | the CA certificate that signed the domain controllers' certificates, in PEM |
+
+The cluster must also reach the domain controllers on TCP 389. No NetworkPolicy here limits
+what Keycloak connects to, so only firewalls outside the cluster matter.
 
 ## Image
 

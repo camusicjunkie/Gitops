@@ -17,3 +17,4 @@ configMapGenerator:
       - 25roles.yaml=realm/roles.yaml
       - 27scopemappings.yaml=realm/scopemappings.yaml
       - 40groups.yaml=realm/groups.yaml
+      - 50userfederation.yaml=realm/userfederation.yaml

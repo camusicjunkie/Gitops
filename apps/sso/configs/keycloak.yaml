@@ -25,6 +25,11 @@ spec:
   bootstrapAdmin:
     user:
       secret: keycloak-bootstrap-admin
+  # The CA trusted for StartTLS to Active Directory (configcli/realm/userfederation.yaml).
+  truststores:
+    activedirectory:
+      configMap:
+        name: activedirectory-ca
   # TLS terminates at the Istio gateway; Keycloak serves plain HTTP in-cluster.
   http:
     httpEnabled: true

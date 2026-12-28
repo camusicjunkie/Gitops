@@ -12,7 +12,7 @@
 #
 # remote-state ON (default, per upstream docs) => purges ONLY resources config-cli
 # manages. Users, group MEMBERSHIPS, and passwords are NOT in the config => left
-# untouched (the config vs data boundary).
+# untouched (the config vs data boundary). So are the groups Keycloak imports from AD.
 #
 # IMPORTANT: keycloak-config-cli treats each imported file's `clients:` list as the
 # complete desired client list for that call -- this is true regardless of the
@@ -78,6 +78,14 @@ spec:
                     secretKeyRef:
                       name: flux-web-client-secret
                       key: client-secret
+                # Password of the Active Directory bind account, from the SOPS secret
+                # activedirectory-bind (sso ns), substituted into
+                # realm/userfederation.yaml as $(AD_BIND_PASSWORD).
+                - name: AD_BIND_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: activedirectory-bind
+                      key: password
                 - name: KEYCLOAK_AVAILABILITYCHECK_ENABLED
                   value: "true"
                 # On a new cluster the first runs start while Keycloak may

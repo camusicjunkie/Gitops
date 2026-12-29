@@ -12,7 +12,9 @@
 # App namespaces join the Istio ambient mesh and carry
 # app.kubernetes.io/part-of: apps, which require-ambient-dataplane selects on.
 # The apps ResourceSet adds their RBAC and AuthorizationPolicies (ADR 0002,
-# 0003); a new app folder needs no edit here.
+# 0003); a new app folder needs no edit here. Component namespaces carry
+# app.kubernetes.io/part-of: components. The trusted-ca Bundle
+# (apps/trust-manager/configs/bundle.yaml) selects both values.
 #
 # It also copies harbor-ca (OCIRepository certSecretRef) and harbor-pull
 # (OCIRepository secretRef, Pod imagePullSecrets) into each namespace from
@@ -57,6 +59,8 @@ spec:
         # Enrolls Keycloak and its database in the Istio ambient mesh.
         # require-ambient-dataplane checks app namespaces only.
         istio.io/dataplane-mode: ambient
+    - name: trust-manager
+      labels: {}
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: apps
@@ -70,7 +74,7 @@ spec:
     << $labels = dict "istio.io/dataplane-mode" "ambient" "app.kubernetes.io/part-of" "apps" ->>
     << else ->>
     << $name = inputs.name ->>
-    << $labels = inputs.labels ->>
+    << $labels = set inputs.labels "app.kubernetes.io/part-of" "components" ->>
     << end ->>
     ---
     apiVersion: v1

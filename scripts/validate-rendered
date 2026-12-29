@@ -42,7 +42,8 @@ set -u
 # charts install, which the app and component folders use.
 ALLOW_NO_SCHEMA="security.istio.io/v1/AuthorizationPolicy security.istio.io/v1/PeerAuthentication
 cert-manager.io/v1/Certificate cert-manager.io/v1/ClusterIssuer
-postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno.io/v1/ValidatingPolicy"
+postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno.io/v1/ValidatingPolicy
+trust.cert-manager.io/v1alpha1/Bundle"
 
 # The flux-runtime-info keys bootstrap writes (runtime_info in bootstrap/vks/main.tf), as
 # placeholders. scripts/tests/test_validate_rendered.py fails when the two key sets differ.

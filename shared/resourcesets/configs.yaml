@@ -42,7 +42,7 @@ spec:
         deletionPolicy: Orphan
         wait: true
         # kstatus counts these CRs as current before they are Ready, so wait
-        # would not cover the database or Keycloak.
+        # would not cover the database, Keycloak or the trusted-ca Bundle.
         healthCheckExprs:
           - apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
@@ -52,6 +52,11 @@ spec:
             current: >-
               status.observedGeneration == metadata.generation &&
               status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+          - apiVersion: trust.cert-manager.io/v1alpha1
+            kind: Bundle
+            current: >-
+              status.conditions.exists(e, e.type == 'Synced' && e.status == 'True' &&
+              e.observedGeneration == metadata.generation)
         sourceRef:
           kind: ExternalArtifact
           name: << inputs.name >>

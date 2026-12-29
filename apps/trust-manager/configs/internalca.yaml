@@ -1,0 +1,22 @@
+# The public certificate of the internal CA whose key pair is
+# apps/cert-manager/configs/ca/secret.yaml. Never copy the key here: only the
+# certificate is needed to trust it. While the CA is being rotated, this holds the
+# old and the new certificate (README "Rotate the internal CA").
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: internal-ca
+  namespace: trust-manager
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBfzCCASSgAwIBAgIUV4qax3Wyp1QqblZb/6913GHQmS0wCgYIKoZIzj0EAwIw
+    HTEbMBkGA1UEAwwSR2l0b3BzIEludGVybmFsIENBMB4XDTI2MTEyOTExNDkwNFoX
+    DTM2MTEyNjExNDkwNFowHTEbMBkGA1UEAwwSR2l0b3BzIEludGVybmFsIENBMFkw
+    EwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOMeYE+q9WpdARYYxbQmXKfjBBGI6rj6C
+    fWaKSubROz1fALR6bN6PNRBY15522ER8SFMNeN4DOfCN2ml20966R6NCMEAwDwYD
+    VR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFCCUithZ3a1f
+    Qwy8/ey3T3wECz+2MAoGCCqGSM49BAMCA0kAMEYCIQCbZnfyPSVIDX6ukwtBU4rv
+    VUWKOOXJROGpxm4AzhilbQIhAOsm69hiRt6wW4GdMBKsmhS9GSKuXM3Dg8ToH7FJ
+    6Iid
+    -----END CERTIFICATE-----

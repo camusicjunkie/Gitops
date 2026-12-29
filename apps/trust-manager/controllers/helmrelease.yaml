@@ -1,0 +1,32 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: trust-manager
+  namespace: trust-manager
+spec:
+  interval: 30m
+  # The chart creates a cert-manager Issuer and Certificate for its webhook, and
+  # component controllers start in parallel.
+  dependsOn:
+    - name: cert-manager
+      namespace: cert-manager
+  chartRef:
+    kind: OCIRepository
+    name: trust-manager
+  values:
+    # The DHI chart is named trust-manager-chart, which would name every object.
+    nameOverride: trust-manager
+    # Comes from the mirror (ADR 0001). The tag stays the chart's tag@digest.
+    image:
+      repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/trust-manager/trust-manager
+    imagePullSecrets:
+      - name: harbor-pull
+    # No public CAs: trusted-ca holds only the sources in configs/.
+    defaultPackage:
+      enabled: false
+    app:
+      # trust-manager can read every Secret in its trust namespace, so it must
+      # not be cert-manager (the chart's default), which holds the internal CA's
+      # private key.
+      trust:
+        namespace: trust-manager

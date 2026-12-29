@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Fail when a CA certificate file of the trusted-ca Bundle is missing, broken or near expiry.
+
+apps/trust-manager/configs/dodca.yaml (the DoD CAs, written by scripts/update-dodca) and
+internalca.yaml (the internal CA) must both exist and hold only PEM CA certificates under
+ca.crt, with # comment lines allowed between them. A private key, a certificate that is not a
+CA's, and one with fewer than 14 days left each fail. So does the internal CA among the DoD
+certificates: the next DoD release would drop it without anyone noticing.
+Usage: python scripts/validate-certificates [--root <folder>], or scripts/validate-certificates
+on Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder, or
+the repo at --root.
+"""
+import binascii
+import os
+import re
+import ssl
+import sys
+
+import cacerts
+import repo
+
+PEM_CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL)
+
+
+def read_source(root, path):
+    """Return (certificates, problems) for one source file."""
+    full = os.path.join(root, path)
+    if not os.path.isfile(full):
+        return [], ["missing"]
+    # The whole file, so a key in a comment or under another data key counts too.
+    with open(full, encoding="utf-8") as f:
+        if "PRIVATE KEY" in f.read():
+            return [], ["holds a private key"]
+    docs = repo.load_all(root, path)
+    if docs is None:
+        return [], ["not valid YAML"]
+    if len(docs) != 1 or not repo.is_kind(docs[0], "", "ConfigMap"):
+        return [], ["not a single ConfigMap"]
+    text = (docs[0].get("data") or {}).get(cacerts.KEY)
+    if not isinstance(text, str):
+        return [], [f"no data key {cacerts.KEY}"]
+
+    certificates, problems = [], []
+    blocks = PEM_CERTIFICATE.findall(text)
+    if not blocks:
+        problems.append("no certificate")
+    if any(line.strip() and not line.startswith("#")
+           for line in PEM_CERTIFICATE.sub("", text).splitlines()):
+        problems.append("holds something other than PEM certificates and # comments")
+    for number, block in enumerate(blocks, 1):
+        try:
+            certificate = cacerts.read_certificate(ssl.PEM_cert_to_DER_cert(block))
+        except binascii.Error:
+            problems.append(f"certificate {number}: not valid base64")
+            continue
+        except ValueError as e:
+            problems.append(f"certificate {number}: {e}")
+            continue
+        certificates.append(certificate)
+        if certificate.days_left < 0:
+            problems.append(f"{certificate.name}: expired on {certificate.expires}")
+        elif certificate.days_left < cacerts.EXPIRY_DAYS:
+            problems.append(f"{certificate.name}: expires on {certificate.expires}, "
+                            f"in less than {cacerts.EXPIRY_DAYS} days")
+    return certificates, problems
+
+
+def main():
+    root = repo.parse_root(__doc__)
+    fail = 0
+    found = {}
+    for path in (cacerts.DOD_CA, cacerts.INTERNAL_CA):
+        found[path], problems = read_source(root, path)
+        for problem in problems:
+            print(f"{path}: {problem}")
+            fail = 1
+    internal = {certificate.der for certificate in found[cacerts.INTERNAL_CA]}
+    for certificate in found[cacerts.DOD_CA]:
+        if certificate.der in internal:
+            print(f"{cacerts.DOD_CA}: {certificate.name} is the internal CA; "
+                  f"it belongs only in {cacerts.INTERNAL_CA}")
+            fail = 1
+    if not fail:
+        print("The trusted-ca sources hold only valid CA certificates.")
+    return fail
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -114,6 +114,12 @@ validate-resourcesets:
   script:
     - scripts/validate-resourcesets
 
+# The trusted-ca Bundle's sources hold only CA certificates, none of them near expiry.
+validate-certificates:
+  extends: .validate-scripts
+  script:
+    - scripts/validate-certificates
+
 # Removed or renamed HelmReleases, Kustomizations, ResourceSets and stateful objects, against
 # the MR's merge base. Merge requests only: an Allow-Delete trailer in the MR lets one through.
 validate-deletions:

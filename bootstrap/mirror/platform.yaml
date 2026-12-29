@@ -109,6 +109,26 @@ artifacts:
       sortBy: semver
       limit: 3
 
+  # apps/trust-manager: its CA package image is not mirrored, since the
+  # HelmRelease turns defaultPackage off.
+  - source: dhi.io/trust-manager-chart
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/trust-manager/charts/trust-manager
+    gitops:
+      policy: trust-manager-chart
+    includeReferrers: true
+    selector:
+      semver: ">=0.26.0 <0.27.0"
+      limit: 3
+  - source: dhi.io/trust-manager
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/trust-manager/trust-manager
+    includeReferrers: true
+    selector:
+      regex:
+        pattern: '^(?P<version>0\.26\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
+      limit: 3
+
   # apps/cnpg
   - source: dhi.io/cloudnative-pg-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/charts/cloudnative-pg

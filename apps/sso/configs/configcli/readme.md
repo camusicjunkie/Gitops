@@ -119,7 +119,7 @@ to edit: add another `(cn=<group>)` inside `(!(|...))`.
 
 This repo holds dummy values only. In the work-side copy, replace every one of these before
 Keycloak can reach AD. `git grep -nE 'CHANGEME|example\.internal' -- apps/sso` finds them all
-except the bind password and the certificate, which are encoded.
+except the bind password, which is encrypted.
 
 | File | Field | Replace with |
 | :--- | :--- | :--- |
@@ -129,7 +129,14 @@ except the bind password and the certificate, which are encoded.
 | `realm/userfederation.yaml` | `groups.dn` | the OU that holds the AD groups |
 | `realm/groups.yaml` | the group `CHANGEME-stigman-admins` | `cn` of the AD group for stigman admins |
 | `secrets/activedirectory.yaml` | `password` (edit with `sops`) | password of the bind account; config-cli reads one that starts with `{` or `[` as YAML, and expands `$(...)` in it, so avoid both |
-| `../activedirectoryca.yaml` | `ca.crt` | the CA certificate that signed the domain controllers' certificates, in PEM |
+
+Keycloak checks the domain controllers' certificates against the shared `trusted-ca` bundle
+(README, "Trusted CA Bundle"), so there is no CA to set here. Check that the CA that issued them
+is in the bundle:
+
+```bash
+openssl s_client -connect <dc>:389 -starttls ldap -showcerts
+```
 
 The cluster must also reach the domain controllers on TCP 389. No NetworkPolicy here limits
 what Keycloak connects to, so only firewalls outside the cluster matter.

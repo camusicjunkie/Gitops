@@ -18,7 +18,7 @@ spec:
     nameOverride: trust-manager
     # Comes from the mirror (ADR 0001). The tag stays the chart's tag@digest.
     image:
-      repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/trust-manager/trust-manager
+      repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/cert-manager/trust-manager
     imagePullSecrets:
       - name: harbor-pull
     # No public CAs: trusted-ca holds only the sources in configs/.

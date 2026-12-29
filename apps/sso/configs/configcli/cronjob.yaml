@@ -34,6 +34,10 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      # Ends a Job whose pod can never start, such as one still mounting a realm
+      # ConfigMap that Flux has pruned: Forbid would skip every run after it. Longer
+      # than the availability check below (300s).
+      activeDeadlineSeconds: 600
       backoffLimit: 2
       template:
         spec:

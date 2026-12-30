@@ -48,26 +48,11 @@ spec:
       # Keycloak resolves backchannel URLs dynamically (apps/sso/configs/keycloak.yaml),
       # so in-cluster discovery advertises an in-cluster http jwks_uri: no
       # hairpin through the gateway.
-      # STIGMAN_OIDC_CA_CERTS trusts the internal CA (certificate.yaml) for
-      # the API's OIDC discovery and JWKS calls only.
       extraEnv:
         - name: STIGMAN_LOG_LEVEL
           value: "3"
         - name: STIGMAN_INIT_IMPORT_STIGS
           value: "false"
-        - name: STIGMAN_OIDC_CA_CERTS
-          value: /etc/ssl/internal-ca/ca.crt
-      extraVolumes:
-        - name: internal-ca
-          secret:
-            secretName: internal-ca-trust
-            items:
-              - key: ca.crt
-                path: ca.crt
-      extraVolumeMounts:
-        - name: internal-ca
-          mountPath: /etc/ssl/internal-ca
-          readOnly: true
   # On a new cluster the midworld realm exists only after keycloak-config-cli's
   # first run (apps/sso/configs/configcli, every 5 min), and the API crash-loops
   # until then. The chart has no initContainers value, so this adds one that

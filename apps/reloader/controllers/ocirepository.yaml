@@ -1,0 +1,17 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: reloader
+  namespace: reloader
+spec:
+  interval: 1h
+  url: oci://${HARBOR_HOST}/${HARBOR_PROJECT}/reloader/charts/reloader
+  certSecretRef:
+    name: harbor-ca
+  secretRef:
+    name: harbor-pull
+  layerSelector:
+    mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+    operation: copy
+  ref:
+    tag: "2.2.21" # {"$imagepolicy": "flux-system:reloader-chart:tag"}

@@ -129,6 +129,25 @@ artifacts:
       sortBy: semver
       limit: 3
 
+  # apps/reloader
+  - source: dhi.io/stakater-reloader-chart
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/reloader/charts/reloader
+    gitops:
+      policy: reloader-chart
+    includeReferrers: true
+    selector:
+      semver: ">=2.2.0 <2.3.0"
+      limit: 3
+  - source: dhi.io/stakater-reloader
+    destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/reloader/reloader
+    includeReferrers: true
+    selector:
+      regex:
+        pattern: '^(?P<version>1\.4\.[0-9]+)$'
+        extract: "$version"
+      sortBy: semver
+      limit: 3
+
   # apps/cnpg
   - source: dhi.io/cloudnative-pg-chart
     destination: ${HARBOR_HOST}/${HARBOR_PROJECT}/cnpg/charts/cloudnative-pg

@@ -1,0 +1,41 @@
+# Restarts a workload when a ConfigMap changes, only if the workload names it in
+# the annotation configmap.reloader.stakater.com/reload (README, Restart an app
+# when a ConfigMap changes).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: reloader
+  namespace: reloader
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: reloader
+  values:
+    # The DHI chart is named stakater-reloader-chart, which would name every object.
+    fullnameOverride: reloader
+    global:
+      imagePullSecrets:
+        - harbor-pull
+    # Comes from the mirror (ADR 0001). The tag stays the chart's tag@digest.
+    image:
+      repository: ${HARBOR_HOST}/${HARBOR_PROJECT}/reloader/reloader
+    reloader:
+      # Opt-in only.
+      autoReloadAll: false
+      # Each of these also drops its rule from the ClusterRole: no access to
+      # Secrets, and no right to create and delete Jobs in every namespace.
+      ignoreSecrets: true
+      ignoreJobs: true
+      ignoreCronJobs: true
+      # Restarts through a Pod template annotation. The default adds an
+      # environment variable to the container.
+      reloadStrategy: annotations
+      # With the chart's own Pod securityContext, meets the restricted Pod
+      # Security Standard, which VKS enforces.
+      readOnlyRootFileSystem: true
+      deployment:
+        containerSecurityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]

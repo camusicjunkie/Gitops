@@ -54,6 +54,8 @@ spec:
       labels: {}
     - name: metrics-server
       labels: {}
+    - name: reloader
+      labels: {}
     - name: sso
       labels:
         # Enrolls Keycloak and its database in the Istio ambient mesh.

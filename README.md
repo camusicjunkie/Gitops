@@ -32,7 +32,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
    - `ResourceSetInputProvider`s (`rsip/apps.yaml`, `rsip/components.yaml`) feed these discovered paths into `apps.yaml`, `controllers.yaml` and `configs.yaml`.
    - `ResourceSet`s generate each app's and component's `Kustomization`s dynamically—no manual registration lists.
 3. **Two Stages of Components, Then Apps**:
-   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`, `metrics-server`, `headlamp`, `trust-manager`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces and every app's, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
+   - `controllers.yaml` and `configs.yaml` manage platform components (`cert-manager`, `istio-system`, `kyverno`, `cnpg`, `sso`, `metrics-server`, `headlamp`, `trust-manager`, `reloader`): the `namespaces` `ResourceSet` (`namespaces.yaml`) creates their namespaces and every app's, then the `component-controllers` `ResourceSet` deploys every `controllers/` folder, then `component-configs` deploys every `configs/` folder, so any config can use any component's CRDs.
    - `apps.yaml` manages standalone applications (`stigman`) in parallel once the components are Ready. Anything that needs a cluster-scoped object (a ClusterRoleBinding, an APIService, CRDs) is a component, not an app: ADR 0002 has apps run as ServiceAccounts limited to their own namespace (Gitops#22).
 4. **Shared Defaults Injected Transparently**:
    - Controller feature gates (`DefaultToRetryOnFailure=true`, `CancelHealthCheckOnNewRevision=true`, `StrictPostBuildSubstitutions=true`) enable automatic recovery and fail-fast variable checks.
@@ -124,6 +124,9 @@ d:/Gitops/
     ├── metrics-server/
     │   ├── controllers/                # metrics-server (ClusterRole, APIService)
     │   └── configs/                    # empty
+    ├── reloader/
+    │   ├── controllers/                # Reloader (restarts workloads that opt in when a ConfigMap changes)
+    │   └── configs/                    # empty
     ├── sso/
     │   ├── controllers/                # Keycloak operator & crds/
     │   └── configs/                    # keycloak, database/, configcli/, httproute, networkpolicy, authorizationpolicies/
@@ -201,6 +204,21 @@ An app that signs in through the `midworld` realm also needs:
 4. **A startup wait, only if the app needs the realm when it starts.** On a new cluster the realm exists only after keycloak-config-cli's first run (every 5 min), and Flux cannot order an app after it. An app that looks Keycloak up only at login, or keeps retrying, needs nothing, as headlamp and flux-web don't. To find out, start the app with the realm missing (delete it on the lab). If it crash-loops or stays broken, give its Pod an init container that polls `<issuer>/.well-known/openid-configuration` until it answers, through the chart's `initContainers` value or a `HelmRelease` `postRenderers` patch, as `apps/stigman/app/helmrelease.yaml` does. Its image must come from Harbor, like every other.
 
 People sign in with their Active Directory accounts, through the realm's user federation. A group's members come either from the AD group of the same name or are added by hand in Keycloak; a group with hand-added members must also be excluded in the federation's group filter ([configcli readme](apps/sso/configs/configcli/readme.md#groups-by-hand-or-from-ad-never-both)). Hand-added members live in Keycloak's database, not in Git, so a new cluster color starts without them ([cutover](#bluegreen-cutover--retirement)).
+
+### Restart an app when a ConfigMap changes
+
+Flux does not restart a workload when a ConfigMap it mounts changes. The kubelet updates the mounted file within about a minute, but an app that reads the file only at startup keeps the old content until its Pod restarts. Reloader (`apps/reloader/`) restarts such an app. Name the ConfigMap in an annotation on the Deployment, StatefulSet or DaemonSet itself, not on its Pod template:
+
+```yaml
+metadata:
+  annotations:
+    configmap.reloader.stakater.com/reload: trusted-ca
+```
+
+- **Use it only for an app that needs the restart.** First check whether the app picks up a changed file by itself. A ConfigMap read through environment variables always needs the restart.
+- **Opt-in, and ConfigMaps only.** A workload without the annotation never restarts, and Reloader has no access to Secrets.
+- **It restarts on a change it sees happen.** A change made while Reloader is down restarts nothing later; run `kubectl rollout restart` yourself.
+- **Flux leaves the restart alone.** Reloader restarts a workload by setting the annotation `reloader.stakater.com/last-reloaded-from` on its Pod template, which drift detection does not report or undo.
 
 ### Retire an app
 

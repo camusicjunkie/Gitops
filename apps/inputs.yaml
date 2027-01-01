@@ -3,4 +3,8 @@
 #
 # To make a component's configs/ wait for other components' controllers/ too, add
 # apps/<component>/inputs.yaml with their names, and say what each is needed for.
+#
+# A component whose controllers/ must wait too lists those components under
+# controllersDependsOn, in the same form. It is for Pods that must not start before the
+# mesh, not for CRDs. A component listed there cannot have such a list itself (ADR 0006).
 dependsOn: []

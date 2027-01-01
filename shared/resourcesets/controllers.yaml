@@ -8,6 +8,9 @@
 # namespaces ResourceSet (namespaces.yaml) creates with its labels and the
 # Harbor Secrets. A new component needs its folder and an entry there.
 #
+# They all start at once, except where apps/<component>/inputs.yaml has a
+# controllersDependsOn list: the component then waits for those controllers.
+#
 # Nothing waits for this ResourceSet as a whole: each <component>-configs waits
 # for the controllers it names (configs.yaml, ADR 0006).
 apiVersion: fluxcd.controlplane.io/v1
@@ -45,6 +48,7 @@ spec:
         name: << inputs.component >>
         namespace: << inputs.provider.namespace >>
       spec:
+        dependsOn: << get inputs "controllersDependsOn" | default list | toYaml | nindent 10 >>
         interval: 1h
         retryInterval: 2m
         timeout: 5m

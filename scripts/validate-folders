@@ -9,7 +9,9 @@ namespace defaults, configs/authorizationpolicies/allownothing.yaml and
 samenamespace.yaml, since the namespaces ResourceSet runs before Istio's CRDs exist.
 A component's HelmReleases and Flux sources are in controllers/, never in configs/.
 apps/<component>/inputs.yaml, where there is one, holds only dependsOn, a list of
-"name: <other component>" entries, and apps/inputs.yaml, the default, an empty one (ADR 0006).
+"name: <other component>" entries, and optionally controllersDependsOn, another one, and
+apps/inputs.yaml, the default, only an empty dependsOn. A component in a controllersDependsOn
+has none itself, so controllers/ folders cannot wait for each other in a loop (ADR 0006).
 No file under apps/ holds a Namespace: the namespaces ResourceSet writes them all.
 Every PersistentVolumeClaim and CNPG Cluster outside bootstrap/ and docs/ (repo.SKIP_DIRS)
 carries kustomize.toolkit.fluxcd.io/prune: disabled, so leaving Git does not delete its data.
@@ -27,6 +29,7 @@ NAMESPACES = "shared/resourcesets/namespaces.yaml"
 DEFAULTS = ("allownothing.yaml", "samenamespace.yaml")
 PRUNE = "kustomize.toolkit.fluxcd.io/prune"
 INPUTS = "inputs.yaml"
+LISTS = ("dependsOn", "controllersDependsOn")
 
 
 def holds_data(doc):
@@ -54,20 +57,22 @@ def entries(root):
     return {i["name"]: i.get("labels") or {} for i in inputs}
 
 
-def depends_on(root, path):
-    """Return the component names an inputs.yaml lists, or None after printing why the file is
-    wrong. configs.yaml fails for every component on an input without a dependsOn list."""
+def links(root, path):
+    """Return the component names each list of an inputs.yaml holds, by key, or None after
+    printing why the file is wrong. configs.yaml fails for every component on an input without
+    a dependsOn list."""
     docs = repo.load_all(root, path)
     if docs is None:
         return None
     doc = docs[0] if len(docs) == 1 else None
-    links = doc.get("dependsOn") if isinstance(doc, dict) and set(doc) == {"dependsOn"} else None
-    if not isinstance(links, list) or not all(
-            isinstance(link, dict) and set(link) == {"name"} and isinstance(link["name"], str)
-            for link in links):
-        print(f'Not only a dependsOn list of "name: <component>" entries: {path}')
+    if (not isinstance(doc, dict) or "dependsOn" not in doc or set(doc) - set(LISTS)
+            or not all(isinstance(entries, list) and all(
+                isinstance(entry, dict) and set(entry) == {"name"} and isinstance(entry["name"], str)
+                for entry in entries) for entries in doc.values())):
+        print(f'Not only a dependsOn list of "name: <component>" entries, '
+              f'with or without a controllersDependsOn one: {path}')
         return None
-    return [link["name"] for link in links]
+    return {key: [entry["name"] for entry in doc[key]] for key in LISTS if key in doc}
 
 
 def check_inputs(root, folders, components):
@@ -78,11 +83,12 @@ def check_inputs(root, folders, components):
         print(f"Missing: {default}")
         fail = 1
     else:
-        names = depends_on(root, default)
-        if names:
+        found = links(root, default)
+        if found and any(found.values()):
             print(f"The default lists components: {default}")
-        if names is None or names:
+        if found is None or any(found.values()):
             fail = 1
+    waits = {}
     for folder in folders:
         path = f"apps/{folder}/{INPUTS}"
         if not os.path.isfile(os.path.join(root, path)):
@@ -91,20 +97,27 @@ def check_inputs(root, folders, components):
             print(f"{INPUTS} outside a component: {path}")
             fail = 1
             continue
-        names = depends_on(root, path)
-        if names is None:
+        found = links(root, path)
+        if found is None:
             fail = 1
             continue
+        waits[folder] = found.get("controllersDependsOn", [])
+        for key, names in found.items():
+            for name in dict.fromkeys(names):
+                if name == folder:
+                    print(f"{key} lists its own component: {path}")
+                elif name not in components:
+                    print(f"{key} lists {name}, which is not a component: {path}")
+                elif names.count(name) > 1:
+                    print(f"{key} lists {name} twice: {path}")
+                else:
+                    continue
+                fail = 1
+    for folder, names in waits.items():
         for name in dict.fromkeys(names):
-            if name == folder:
-                print(f"Lists its own component, which configs/ always waits for: {path}")
-            elif name not in components:
-                print(f"Lists {name}, which is not a component: {path}")
-            elif names.count(name) > 1:
-                print(f"Lists {name} twice: {path}")
-            else:
-                continue
-            fail = 1
+            if name != folder and waits.get(name):
+                print(f"controllersDependsOn lists {name}, which has one itself: apps/{folder}/{INPUTS}")
+                fail = 1
     return fail
 
 

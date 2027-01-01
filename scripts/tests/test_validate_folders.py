@@ -166,24 +166,42 @@ class ValidateFolders(unittest.TestCase):
 
     def test_wrong_inputs_fail(self):
         path = "apps/plain/inputs.yaml"
-        shape = f'Not only a dependsOn list of "name: <component>" entries: {path}'
+        shape = f'Not only a dependsOn list of "name: <component>" entries, with or without a controllersDependsOn one: {path}'
         for text, expected in (
-                ("dependsOn:\n  - name: msh\n", f"Lists msh, which is not a component: {path}"),
+                ("dependsOn:\n  - name: msh\n", f"dependsOn lists msh, which is not a component: {path}"),
                 # An app is not a component: it has no controllers Kustomization to wait for.
-                ("dependsOn:\n  - name: demo\n", f"Lists demo, which is not a component: {path}"),
+                ("dependsOn:\n  - name: demo\n", f"dependsOn lists demo, which is not a component: {path}"),
                 ("dependsOn:\n  - name: plain\n",
-                 f"Lists its own component, which configs/ always waits for: {path}"),
-                ("dependsOn:\n  - name: mesh\n  - name: mesh\n", f"Lists mesh twice: {path}"),
+                 f"dependsOn lists its own component: {path}"),
+                ("dependsOn:\n  - name: mesh\n  - name: mesh\n", f"dependsOn lists mesh twice: {path}"),
                 ("dependsOn: [mesh]\n", shape),
                 ("dependsOn: mesh\n", shape),
                 ("# nothing\n", shape),
                 ("dependson: []\n", shape),
-                ("dependsOn: []\nother: 1\n", shape)):
+                ("dependsOn: []\nother: 1\n", shape),
+                ("controllersDependsOn:\n  - name: mesh\n", shape),
+                ("dependsOn: []\ncontrollersDependsOn: [mesh]\n", shape),
+                ("dependsOn: []\ncontrollersDependsOn:\n  - name: msh\n",
+                 f"controllersDependsOn lists msh, which is not a component: {path}")):
             with self.subTest(text):
                 self.write(path, text)
                 code, lines = self.run_script()
                 self.assertEqual(lines, [expected])
                 self.assertEqual(code, 1)
+
+    def test_controllers_may_wait_for_controllers_that_do_not(self):
+        wait = "dependsOn: []\ncontrollersDependsOn:\n  - name: {}\n"
+        self.write("apps/plain/inputs.yaml", wait.format("mesh"))
+        code, lines = self.run_script()
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
+
+        self.write("apps/mesh/inputs.yaml", wait.format("plain"))
+        code, lines = self.run_script()
+        self.assertEqual(sorted(lines), [
+            "controllersDependsOn lists mesh, which has one itself: apps/plain/inputs.yaml",
+            "controllersDependsOn lists plain, which has one itself: apps/mesh/inputs.yaml"])
+        self.assertEqual(code, 1)
 
     def test_inputs_in_an_app_fail(self):
         self.write("apps/demo/inputs.yaml", "dependsOn: []\n")

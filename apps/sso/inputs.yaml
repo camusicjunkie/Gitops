@@ -1,3 +1,9 @@
+# Components whose controllers must be Ready before controllers/ is applied.
+controllersDependsOn:
+  # The operator's Pod is in the mesh. Started before ztunnel, it runs outside the mesh
+  # at first, and joining cuts its API server connection: it then misses the Keycloak
+  # for minutes while it reports healthy.
+  - name: istio-system
 # Components whose controllers must be Ready before configs/ is applied.
 dependsOn:
   # HTTPRoute, AuthorizationPolicy

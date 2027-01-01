@@ -165,7 +165,7 @@ CI enforces the mechanical parts on every pull request; run the same scripts loc
 
 [`scripts/generate-imageautomation`](scripts/generate-imageautomation) writes [`clusters/management/resourcesets/imageautomation.yaml`](clusters/management/resourcesets/imageautomation.yaml) from the inventory: one ImageRepository and one ImagePolicy, named after `policy`, for every entry with `gitops: {policy: <name>}`. Each policy copies its entry's selector, so a version range is written only in the inventory. A regex selector becomes `filterTags` with the same pattern and extract, ranked by a semver range that admits every extracted version (`>=0.0.0-0`); a semver selector, or a chart's `version`, becomes the semver range; any other selector fails. Do not edit the file: change the inventory and run `python scripts/generate-imageautomation`.
 
-[`scripts/update-dodca`](scripts/update-dodca) rewrites the DoD section of `shared/resourcesets/trustedca.yaml` from a DoD PKCS#7 release (see [Update the DoD CAs](#update-the-dod-cas)).
+[`scripts/update-dodca`](scripts/update-dodca) rewrites the DoD section of `shared/resourcesets/trustedca.yaml` from the DoD PKCS#7 releases, one file per network (see [Update the DoD CAs](#update-the-dod-cas)).
 
 The scripts share [`scripts/repo.py`](scripts/repo.py), which finds the repo root, walks its folders and YAML files and reports parse errors on one line. A script built on it, so far `validate-secrets`, `validate-decryption`, `validate-inventory`, `validate-names`, `validate-folders`, `validate-resourcesets`, `validate-certificates`, `validate-manifests`, `validate-deletions`, `generate-imageautomation` and `update-dodca`, takes `--root <folder>` to work on another folder instead of this repo. `validate-inventory` and `generate-imageautomation` also share [`scripts/inventory.py`](scripts/inventory.py), which reads the Mirror inventory's entries and their Harbor paths and renders the image automation file, so the check compares against exactly what the generator writes. `validate-certificates` and `update-dodca` share [`scripts/cacerts.py`](scripts/cacerts.py), which reads a CA certificate with Python's own `ssl` module, so neither needs `openssl` or a Python package the CI image lacks. The fixture tests in [`scripts/tests/`](scripts/tests/) build small repos in temporary folders and run the script against them; CI runs them next to the checks, and locally with `python -m unittest discover -s scripts/tests`. They need only Python and PyYAML, except the `validate-manifests` tests, which also need `kubectl` and are skipped without it, and the `validate-rendered` tests, which need its tools and are skipped without them. CI runs those nowhere: the `test-scripts` image has no Flux tools and the `validate-rendered` image (`flux-operator-cli`) has no Python, so run them locally with the tools on `PATH` before changing the script, until one image ships both (camusicjunkie/container-images#1). Only their check that the `flux-runtime-info` placeholders match `bootstrap/vks/main.tf` needs no tools and runs in CI.
 
@@ -297,10 +297,10 @@ During Day-0 bootstrap, OpenTofu injects `TF_VAR_sops_age_key` into `flux-system
 
 ### Trusted CA Bundle
 
-Every component and app namespace has the ConfigMap `trusted-ca` (key `ca.crt`). The `namespaces` `ResourceSet` copies it from [`shared/resourcesets/trustedca.yaml`](shared/resourcesets/trustedca.yaml) when it creates the namespace, so any Pod can mount it and nothing has to wait for it (ADR 0006). It holds no public CAs, only two sections, each opened by a marker line that must stay:
+Every component and app namespace has the ConfigMap `trusted-ca` (key `ca.crt`). The `namespaces` `ResourceSet` copies it from [`shared/resourcesets/trustedca.yaml`](shared/resourcesets/trustedca.yaml) when it creates the namespace, so any Pod can mount it and nothing has to wait for it (ADR 0006). Every network gets the same file, so it holds the CAs of all of them, and each network also trusts the others'. It holds no public CAs, only two sections, each opened by a marker line that must stay:
 
 - `# == DoD CAs ==`: written by `scripts/update-dodca`. In this repo they are stand-ins named `CHANGEME`.
-- `# == Internal CA ==`: the public certificate of the internal CA. Edited by hand; no script changes it.
+- `# == Internal CA ==`: the public certificate of each network's internal CA. Edited by hand; no script changes it.
 
 A merged change reaches every namespace at once. Nothing in the cluster checks the certificates: `validate-certificates` does, in CI and the pre-commit hook. A copy that someone changes or deletes by hand comes back at the ResourceSet's next reconcile, within an hour.
 
@@ -308,9 +308,9 @@ A merged change reaches every namespace at once. Nothing in the cluster checks t
 
 Do this every quarter, when DoD publishes a release, and when `validate-certificates` reports a DoD CA near expiry.
 
-1. **Download and unpack** the PKCS#7 bundle ("PKI CA Certificate Bundles: PKCS#7 for DoD PKI Only") from <https://cyber.mil/pki-pke/>.
+1. **Download and unpack** the PKCS#7 bundle of each network ("PKI CA Certificate Bundles: PKCS#7 for DoD PKI Only") from <https://cyber.mil/pki-pke/>.
 2. **Verify it** with the steps in its `README.txt`: the root's fingerprint, then the signature over the checksums. The script does not check either.
-3. **Rewrite the DoD section**: `python scripts/update-dodca <folder>/Certificates_PKCS7_<version>_DoD.der.p7b`. It names the certificates it leaves out because they are expired or have fewer than 14 days left.
+3. **Rewrite the DoD section**: `python scripts/update-dodca <folder>/Certificates_PKCS7_<version>_DoD.der.p7b`, with the `.p7b` file of every network after each other. They replace the whole section, so a network whose file you leave out loses its DoD CAs. The script names the certificates it leaves out because they are expired or have fewer than 14 days left.
 4. **Review the diff** (each certificate has its name and expiry date above it), run `python scripts/validate-certificates` and open a pull request.
 
 #### Rotate the internal CA

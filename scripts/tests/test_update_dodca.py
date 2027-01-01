@@ -57,14 +57,18 @@ class UpdateDodCa(unittest.TestCase):
         with open(os.path.join(self.root, path), "rb") as f:
             return f.read()
 
-    def run_script(self, release):
-        """Run update-dodca on release, the bytes of a .p7b file."""
-        path = os.path.join(self.root, "release.p7b")
-        self.write("release.p7b", release)
-        result = subprocess.run([sys.executable, SCRIPT, path, "--root", self.root],
+    def run_script(self, *releases):
+        """Run update-dodca on releases, each the bytes of a .p7b file: release.p7b, then
+        release2.p7b and so on."""
+        names = [f"release{number if number > 1 else ''}.p7b"
+                 for number in range(1, len(releases) + 1)]
+        for name, release in zip(names, releases):
+            self.write(name, release)
+        paths = [os.path.join(self.root, name) for name in names]
+        result = subprocess.run([sys.executable, SCRIPT, *paths, "--root", self.root],
                                 capture_output=True, text=True)
         self.assertEqual(result.stderr, "")
-        return result.returncode, result.stdout.replace(path, "release.p7b").splitlines()
+        return result.returncode, result.stdout.replace(self.root + os.sep, "").splitlines()
 
     def written(self):
         """Return the DoD section's certificates as PEM, without the comments."""
@@ -81,6 +85,25 @@ class UpdateDodCa(unittest.TestCase):
         self.assertEqual(self.written(), DOD_2 + DOD_1)
         self.assertIn(b"    # Test DoD Root CA 2, expires 2126-", self.read(TRUSTED_CA))
         self.assertIn(b"    # Release file: release.p7b\n", self.read(TRUSTED_CA))
+
+    def test_several_releases_share_the_section(self):
+        code, lines = self.run_script(pkcs7(DOD_1), pkcs7(DOD_1, DOD_2))
+
+        self.assertEqual(lines, [f"Wrote the DoD section of {TRUSTED_CA}: 2 certificates."])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.written(), DOD_1 + DOD_2)
+        text = self.read(TRUSTED_CA).decode()
+        self.assertLess(text.index("# Release file: release.p7b"), text.index("# Test DoD Root CA 1"))
+        self.assertLess(text.index("# Release file: release2.p7b"), text.index("# Test DoD Root CA 2"))
+
+    def test_one_broken_release_writes_nothing(self):
+        before = self.read(TRUSTED_CA)
+
+        code, lines = self.run_script(pkcs7(DOD_2), b"not a release")
+
+        self.assertEqual(lines, ["Not a PKCS#7 certificate file: release2.p7b"])
+        self.assertEqual(code, 1)
+        self.assertEqual(self.read(TRUSTED_CA), before)
 
     def test_pem_release(self):
         pem = (b"-----BEGIN PKCS7-----\n" + base64.encodebytes(pkcs7(DOD_2))

@@ -8,8 +8,8 @@ import collections
 import ssl
 import time
 
-# One file per network, named after the <network> part of its cluster names, holding
-# ConfigMap trusted-ca-<network>.
+# One file per network, named as in its GitLab's TF_VAR_network, holding ConfigMap
+# trusted-ca-<network>.
 TRUSTED_CA = "shared/resourcesets/trustedca"
 KEY = "ca.crt"
 # The comment line that opens each section of ca.crt, in this order.

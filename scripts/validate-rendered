@@ -50,8 +50,8 @@ postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno
 runtime_info() {
     cluster=$1
     NETWORK_DOMAIN=example.internal
-    CLUSTER_NAME=example-$cluster-blue
-    CLUSTER_NETWORK=example
+    CLUSTER_NAME=$cluster-blue
+    CLUSTER_NETWORK=connected
     CLUSTER_ENV=$cluster
     CLUSTER_COLOR=blue
     HARBOR_HOST=harbor.example.internal

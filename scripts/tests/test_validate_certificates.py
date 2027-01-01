@@ -10,7 +10,7 @@ from cacertfixtures import DOD_1, DOD_2, INTERNAL, LEAF, expiring, trusted_ca
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "validate-certificates")
-TRUSTED_CA = "shared/resourcesets/trustedca/neta.yaml"
+TRUSTED_CA = "shared/resourcesets/trustedca/connected.yaml"
 DOD = f"{TRUSTED_CA}: DoD CAs"
 INTERNAL_CA = f"{TRUSTED_CA}: Internal CA"
 
@@ -63,18 +63,18 @@ class ValidateCertificates(unittest.TestCase):
         self.assert_fails("No network's CA file in shared/resourcesets/trustedca/")
 
     def test_every_network_is_checked(self):
-        other = os.path.join(self.root, os.path.dirname(TRUSTED_CA), "netb.yaml")
-        text = trusted_ca(DOD_1, LEAF).replace("trusted-ca-neta", "trusted-ca-netb")
+        other = os.path.join(self.root, os.path.dirname(TRUSTED_CA), "disconnected.yaml")
+        text = trusted_ca(DOD_1, LEAF).replace("trusted-ca-connected", "trusted-ca-disconnected")
         with open(other, "w", encoding="utf-8") as f:
             f.write(text)
 
-        self.assert_fails("shared/resourcesets/trustedca/netb.yaml: Internal CA: "
+        self.assert_fails("shared/resourcesets/trustedca/disconnected.yaml: Internal CA: "
                           "certificate 1: not a CA certificate")
 
     def test_name_that_does_not_match_the_file_fails(self):
-        self.write_file(trusted_ca(DOD_1, INTERNAL).replace("trusted-ca-neta", "trusted-ca"))
+        self.write_file(trusted_ca(DOD_1, INTERNAL).replace("trusted-ca-connected", "trusted-ca"))
 
-        self.assert_fails(f"{TRUSTED_CA}: not named trusted-ca-neta")
+        self.assert_fails(f"{TRUSTED_CA}: not named trusted-ca-connected")
 
     def test_missing_repeated_or_swapped_section_fails(self):
         whole = trusted_ca(DOD_1, INTERNAL)

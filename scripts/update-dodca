@@ -63,7 +63,7 @@ def pkcs7_certificates(data):
 def main():
     args = repo.parse_args(
         __doc__,
-        ("network", {"help": "the network whose file to rewrite, such as neta"}),
+        ("network", {"help": "the network whose file to rewrite, such as connected"}),
         ("release", {"help": "the DoD release's .p7b file"}))
     target = f"{cacerts.TRUSTED_CA}/{args.network}.yaml"
     try:

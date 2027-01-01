@@ -1,5 +1,5 @@
-# Every CA an app on network "neta" may need to trust: the DoD CAs and the network's
-# internal CA. On clusters named neta-*, the namespaces ResourceSet (namespaces.yaml) copies
+# Every CA an app on network connected may need to trust: the DoD CAs and the network's
+# internal CA. On clusters bootstrapped with TF_VAR_network=connected, the namespaces ResourceSet (namespaces.yaml) copies
 # this ConfigMap as trusted-ca into every component and app namespace together with the
 # Namespace, so any Pod can mount it (ADR 0006).
 #
@@ -12,7 +12,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: trusted-ca-neta
+  name: trusted-ca-connected
   namespace: flux-system
   labels:
     # The namespaces ResourceSet copies a change at once, not at its next interval.

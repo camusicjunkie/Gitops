@@ -15,11 +15,10 @@ terraform {
 }
 
 locals {
-  # <network>-<env>-<color> -> ["<network>", "<env>", "<color>"]
-  cluster_parts   = split("-", var.cluster_name)
-  cluster_network = local.cluster_parts[0]
-  cluster_env     = local.cluster_parts[1]
-  cluster_color   = local.cluster_parts[2]
+  # <env>-<color> -> ["<env>", "<color>"]
+  cluster_parts = split("-", var.cluster_name)
+  cluster_env   = local.cluster_parts[0]
+  cluster_color = local.cluster_parts[1]
 
   # The release bootstrap/mirror/mirror.sh mirrors, unless the variable pins one.
   flux_operator_version = coalesce(var.flux_operator_version, trimspace(file("${path.root}/../fluxoperatorversion")))
@@ -196,7 +195,7 @@ module "flux_operator_bootstrap" {
           NETWORK_DOMAIN = var.network_domain
           CLUSTER_NAME   = var.cluster_name
           # Picks the network's file in shared/resourcesets/trustedca/.
-          CLUSTER_NETWORK = local.cluster_network
+          CLUSTER_NETWORK = var.network
           CLUSTER_ENV     = local.cluster_env
           CLUSTER_COLOR   = local.cluster_color
           HARBOR_HOST     = var.harbor_host

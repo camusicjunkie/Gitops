@@ -1,16 +1,26 @@
 variable "cluster_name" {
   type        = string
-  description = "CAPI Cluster name: <network>-<env>-<color>"
+  description = "CAPI Cluster name: <env>-<color>, the same on every network"
 
   validation {
-    condition     = can(regex("^[a-z0-9]+-(staging|production|management)-(blue|green)$", var.cluster_name))
-    error_message = "Use <network>-<env>-<color>, e.g. neta-staging-green."
+    condition     = can(regex("^(staging|production|management)-(blue|green)$", var.cluster_name))
+    error_message = "Use <env>-<color>, e.g. staging-green."
   }
 }
 
 variable "kubeconfig_path" {
   type        = string
   description = "Path to the target cluster's kubeconfig (written by the pipeline)"
+}
+
+variable "network" {
+  type        = string
+  description = "Name of the network, e.g. connected or disconnected, as CLUSTER_NETWORK in flux-runtime-info: picks its file in shared/resourcesets/trustedca/. Set per GitLab instance."
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+$", var.network))
+    error_message = "network must be lowercase letters and digits, e.g. connected."
+  }
 }
 
 variable "network_domain" {
@@ -207,11 +217,11 @@ variable "internal_ca_cert" {
   # The issuer may only switch to a CA the apps already trust. During a rotation the file
   # holds both, so this passes for the old and the new one.
   validation {
-    condition = strcontains(var.cluster_name, "-management-") || (trimspace(var.internal_ca_cert) != "" && strcontains(
-      try(replace(file("${path.root}/../../shared/resourcesets/trustedca/${split("-", var.cluster_name)[0]}.yaml"), "/\\s/", ""), ""),
+    condition = startswith(var.cluster_name, "management-") || (trimspace(var.internal_ca_cert) != "" && strcontains(
+      try(replace(file("${path.root}/../../shared/resourcesets/trustedca/${var.network}.yaml"), "/\\s/", ""), ""),
       replace(var.internal_ca_cert, "/\\s/", "")
     ))
-    error_message = "internal_ca_cert must be the PEM certificate of this network's internal CA, and be in shared/resourcesets/trustedca/<network>.yaml, where <network> is the first part of cluster_name."
+    error_message = "internal_ca_cert must be the PEM certificate of this network's internal CA, and be in shared/resourcesets/trustedca/<network>.yaml."
   }
 }
 
@@ -222,7 +232,7 @@ variable "internal_ca_key_b64" {
   description = "Base64 of the PEM private key of this network's internal CA (tls.key of internal-ca-keypair): one line, so GitLab can mask it. Workload clusters only."
 
   validation {
-    condition     = strcontains(var.cluster_name, "-management-") || can(regex("^-----BEGIN [A-Z ]*PRIVATE KEY-----", base64decode(var.internal_ca_key_b64)))
+    condition     = startswith(var.cluster_name, "management-") || can(regex("^-----BEGIN [A-Z ]*PRIVATE KEY-----", base64decode(var.internal_ca_key_b64)))
     error_message = "internal_ca_key_b64 must be the base64 of a PEM private key."
   }
 }
@@ -234,7 +244,7 @@ variable "ad_bind_password" {
   description = "Password of the account Keycloak binds to Active Directory with (stored as activedirectory-bind). Workload clusters only."
 
   validation {
-    condition     = strcontains(var.cluster_name, "-management-") || (var.ad_bind_password != "" && !can(regex("^[{\\[]|\\$\\(", var.ad_bind_password)))
+    condition     = startswith(var.cluster_name, "management-") || (var.ad_bind_password != "" && !can(regex("^[{\\[]|\\$\\(", var.ad_bind_password)))
     error_message = "ad_bind_password must be set, not start with { or [, and not hold $(: keycloak-config-cli would read those as YAML or a variable."
   }
 }
@@ -254,7 +264,7 @@ variable "active_directory" {
 
   # The realm files put each value in a single-quoted YAML string, and config-cli expands $(...).
   validation {
-    condition = strcontains(var.cluster_name, "-management-") || (var.active_directory != null && try(alltrue([
+    condition = startswith(var.cluster_name, "management-") || (var.active_directory != null && try(alltrue([
       for value in values(var.active_directory) : can(regex("^[^'\\r\\n$]+$", value))
     ]), false))
     error_message = "active_directory needs every field, each a single line without ' or $."

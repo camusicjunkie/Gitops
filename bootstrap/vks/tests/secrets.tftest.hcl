@@ -12,7 +12,8 @@ override_module {
 }
 
 variables {
-  cluster_name                 = "neta-staging-green"
+  cluster_name                 = "staging-green"
+  network                      = "connected"
   kubeconfig_path              = "/nonexistent/kubeconfig"
   network_domain               = "corp.example.test"
   harbor_host                  = "harbor.example.test"
@@ -25,7 +26,7 @@ variables {
   harbor_ca                    = "\n-----BEGIN CERTIFICATE-----\nMIIBharbor\n-----END CERTIFICATE-----\n\n"
   sops_age_key                 = ""
   gitlab_notification_token    = "notify-token"
-  # The public certificate in shared/resourcesets/trustedca/neta.yaml, which the variable's
+  # The public certificate in shared/resourcesets/trustedca/connected.yaml, which the variable's
   # validation compares it with. The key is not a real one.
   internal_ca_cert    = "-----BEGIN CERTIFICATE-----\nMIIBfzCCASSgAwIBAgIUV4qax3Wyp1QqblZb/6913GHQmS0wCgYIKoZIzj0EAwIw\nHTEbMBkGA1UEAwwSR2l0b3BzIEludGVybmFsIENBMB4XDTI2MTEyOTExNDkwNFoX\nDTM2MTEyNjExNDkwNFowHTEbMBkGA1UEAwwSR2l0b3BzIEludGVybmFsIENBMFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOMeYE+q9WpdARYYxbQmXKfjBBGI6rj6C\nfWaKSubROz1fALR6bN6PNRBY15522ER8SFMNeN4DOfCN2ml20966R6NCMEAwDwYD\nVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFCCUithZ3a1f\nQwy8/ey3T3wECz+2MAoGCCqGSM49BAMCA0kAMEYCIQCbZnfyPSVIDX6ukwtBU4rv\nVUWKOOXJROGpxm4AzhilbQIhAOsm69hiRt6wW4GdMBKsmhS9GSKuXM3Dg8ToH7FJ\n6Iid\n-----END CERTIFICATE-----\n"
   internal_ca_key_b64 = "LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk1JSUJmYWtlCi0tLS0tRU5EIFBSSVZBVEUgS0VZLS0tLS0K"
@@ -132,7 +133,7 @@ run "management_cluster_gets_every_secret_it_has_a_token_for" {
   command = plan
 
   variables {
-    cluster_name                        = "neta-management-blue"
+    cluster_name                        = "management-blue"
     image_automation_git_token_username = "push-user"
     image_automation_git_token          = "push-token"
     devcontainer_deploy_token_username  = "devc-user"
@@ -162,7 +163,7 @@ run "management_cluster_skips_secrets_without_a_token" {
 
   # Nor does it need the variables only workload clusters use.
   variables {
-    cluster_name        = "neta-management-blue"
+    cluster_name        = "management-blue"
     internal_ca_cert    = ""
     internal_ca_key_b64 = ""
     ad_bind_password    = ""
@@ -179,7 +180,7 @@ run "values_with_quotes_colons_and_newlines_round_trip" {
   command = plan
 
   variables {
-    cluster_name                        = "neta-management-blue"
+    cluster_name                        = "management-blue"
     gitlab_deploy_token_username        = "o'brien: \"deploy\""
     gitlab_deploy_token                 = "it's: a token\n  with # a second line\n"
     image_automation_git_token_username = "- push: 'user'"
@@ -229,7 +230,7 @@ run "network_without_a_trusted_ca_file_is_refused" {
   command = plan
 
   variables {
-    cluster_name = "nofile-staging-green"
+    network = "nofile"
   }
 
   expect_failures = [var.internal_ca_cert]

@@ -72,7 +72,7 @@ def expiring(pem, days):
 
 
 def trusted_ca(dod, internal):
-    """Return network neta's trusted-ca ConfigMap holding the text of its two sections."""
+    """Return network connected's trusted-ca ConfigMap holding the text of its two sections."""
     return ("# Kept by update-dodca.\napiVersion: v1\nkind: ConfigMap\nmetadata:\n"
-            "  name: trusted-ca-neta\n  namespace: flux-system\ndata:\n  ca.crt: |\n"
+            "  name: trusted-ca-connected\n  namespace: flux-system\ndata:\n  ca.crt: |\n"
             + textwrap.indent(f"# == DoD CAs ==\n{dod}# == Internal CA ==\n{internal}", "    "))

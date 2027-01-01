@@ -13,7 +13,7 @@ from cacertfixtures import DOD_1, DOD_2, INTERNAL, LEAF, expiring, trusted_ca
 
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(SCRIPTS, "update-dodca")
-TRUSTED_CA = "shared/resourcesets/trustedca/neta.yaml"
+TRUSTED_CA = "shared/resourcesets/trustedca/connected.yaml"
 DOD_MARKER = "# == DoD CAs ==\n"
 INTERNAL_MARKER = "# == Internal CA ==\n"
 
@@ -61,7 +61,7 @@ class UpdateDodCa(unittest.TestCase):
         """Run update-dodca on release, the bytes of a .p7b file."""
         path = os.path.join(self.root, "release.p7b")
         self.write("release.p7b", release)
-        result = subprocess.run([sys.executable, SCRIPT, "neta", path, "--root", self.root],
+        result = subprocess.run([sys.executable, SCRIPT, "connected", path, "--root", self.root],
                                 capture_output=True, text=True)
         self.assertEqual(result.stderr, "")
         return result.returncode, result.stdout.replace(path, "release.p7b").splitlines()

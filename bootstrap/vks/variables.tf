@@ -185,3 +185,78 @@ variable "sops_age_key" {
   default     = ""
   description = "Private age key for Flux SOPS decryption (stored as sops-age Secret in flux-system)"
 }
+
+variable "gitlab_notification_token" {
+  type        = string
+  sensitive   = true
+  description = "Project Access Token (api scope) of this network's GitLab, with which Flux posts commit statuses (stored as gitlab-notification in flux-system)"
+
+  validation {
+    condition     = var.gitlab_notification_token != ""
+    error_message = "gitlab_notification_token must not be empty."
+  }
+}
+
+# The next four are required on workload clusters. A management cluster runs neither
+# cert-manager nor Keycloak and ignores them.
+variable "internal_ca_cert" {
+  type        = string
+  default     = ""
+  description = "PEM certificate of this network's internal CA (tls.crt of internal-ca-keypair). Workload clusters only."
+
+  # The issuer may only switch to a CA the apps already trust. During a rotation the file
+  # holds both, so this passes for the old and the new one.
+  validation {
+    condition = strcontains(var.cluster_name, "-management-") || (trimspace(var.internal_ca_cert) != "" && strcontains(
+      try(replace(file("${path.root}/../../shared/resourcesets/trustedca/${split("-", var.cluster_name)[0]}.yaml"), "/\\s/", ""), ""),
+      replace(var.internal_ca_cert, "/\\s/", "")
+    ))
+    error_message = "internal_ca_cert must be the PEM certificate of this network's internal CA, and be in shared/resourcesets/trustedca/<network>.yaml, where <network> is the first part of cluster_name."
+  }
+}
+
+variable "internal_ca_key_b64" {
+  type        = string
+  sensitive   = true
+  default     = ""
+  description = "Base64 of the PEM private key of this network's internal CA (tls.key of internal-ca-keypair): one line, so GitLab can mask it. Workload clusters only."
+
+  validation {
+    condition     = strcontains(var.cluster_name, "-management-") || can(regex("^-----BEGIN [A-Z ]*PRIVATE KEY-----", base64decode(var.internal_ca_key_b64)))
+    error_message = "internal_ca_key_b64 must be the base64 of a PEM private key."
+  }
+}
+
+variable "ad_bind_password" {
+  type        = string
+  sensitive   = true
+  default     = ""
+  description = "Password of the account Keycloak binds to Active Directory with (stored as activedirectory-bind). Workload clusters only."
+
+  validation {
+    condition     = strcontains(var.cluster_name, "-management-") || (var.ad_bind_password != "" && !can(regex("^[{\\[]|\\$\\(", var.ad_bind_password)))
+    error_message = "ad_bind_password must be set, not start with { or [, and not hold $(: keycloak-config-cli would read those as YAML or a variable."
+  }
+}
+
+variable "active_directory" {
+  type = object({
+    connection_url       = string
+    bind_dn              = string
+    server_admins_dn     = string
+    server_admins_old_dn = string
+    users_dn             = string
+    groups_dn            = string
+    stigman_admins_group = string
+  })
+  default     = null
+  description = "This network's Active Directory, as AD_* in flux-runtime-info: apps/sso/configs/configcli/readme.md describes each field. Workload clusters only. Never committed."
+
+  # The realm files put each value in a single-quoted YAML string, and config-cli expands $(...).
+  validation {
+    condition = strcontains(var.cluster_name, "-management-") || (var.active_directory != null && try(alltrue([
+      for value in values(var.active_directory) : can(regex("^[^'\\r\\n$]+$", value))
+    ]), false))
+    error_message = "active_directory needs every field, each a single line without ' or $."
+  }
+}

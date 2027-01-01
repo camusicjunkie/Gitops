@@ -1,4 +1,4 @@
-"""The trusted-ca ConfigMap: where it is, its two sections, and how to read its certificates.
+"""The trusted-ca ConfigMaps: where they are, their two sections, and how to read their certificates.
 
 update-dodca rewrites one section and validate-certificates checks both, so they share the
 section markers, what counts as a valid CA certificate, and the expiry window. Certificates are parsed with Python's
@@ -8,7 +8,9 @@ import collections
 import ssl
 import time
 
-TRUSTED_CA = "shared/resourcesets/trustedca.yaml"
+# One file per network, named after the <network> part of its cluster names, holding
+# ConfigMap trusted-ca-<network>.
+TRUSTED_CA = "shared/resourcesets/trustedca"
 KEY = "ca.crt"
 # The comment line that opens each section of ca.crt, in this order.
 DOD_MARKER = "# == DoD CAs =="

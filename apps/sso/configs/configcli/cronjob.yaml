@@ -82,8 +82,8 @@ spec:
                     secretKeyRef:
                       name: flux-web-client-secret
                       key: client-secret
-                # Password of the Active Directory bind account, from the SOPS secret
-                # activedirectory-bind (sso ns), substituted into
+                # Password of the Active Directory bind account, from the Secret
+                # activedirectory-bind (sso ns) that bootstrap writes, substituted into
                 # realm/userfederation.yaml as $(AD_BIND_PASSWORD).
                 - name: AD_BIND_PASSWORD
                   valueFrom:

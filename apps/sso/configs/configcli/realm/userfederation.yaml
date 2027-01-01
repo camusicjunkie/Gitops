@@ -1,9 +1,9 @@
 # Fragment: midworld realm USER FEDERATION. All three Active Directory providers live
 # in this ONE file, for the same reason as every client and group (see groups.yaml).
 #
-# Everything site-specific is a dummy: example.internal hosts, and CHANGEME in every DN
-# and AD group name. The real values are edited in the work-side copy; the checklist is
-# in ../readme.md.
+# The hosts and DNs differ per network, so they are variables that bootstrap writes to
+# flux-runtime-info from TF_VAR_active_directory (../readme.md, "Active Directory settings").
+# They stay in single quotes: a DN may hold a backslash, which double quotes would eat.
 #
 # The providers differ only in priority, users DN, username attribute and the stigman
 # role mapper, so the first one names its parts with YAML anchors (&name) and the others
@@ -28,16 +28,16 @@ components:
         syncRegistrations: ["true"]
         removeInvalidUsersEnabled: ["true"]
         # One or more domain controllers, separated by spaces.
-        connectionUrl: ["ldap://dc01.example.internal:389 ldap://dc02.example.internal:389"]
+        connectionUrl: ['${AD_CONNECTION_URL}']
         # StartTLS on 389, checked against the CAs in ConfigMap trusted-ca
-        # (shared/resourcesets/trustedca.yaml).
+        # (shared/resourcesets/trustedca/).
         startTls: ["true"]
         useTruststoreSpi: ["always"]
         authType: ["simple"]
-        # One bind account for all three. Its password is in secrets/activedirectory.yaml.
-        bindDn: ["CN=CHANGEME-keycloak-bind,OU=CHANGEME-service-accounts,DC=example,DC=internal"]
+        # One bind account for all three. Its password is TF_VAR_ad_bind_password.
+        bindDn: ['${AD_BIND_DN}']
         bindCredential: ["$(AD_BIND_PASSWORD)"]
-        usersDn: ["OU=CHANGEME-server-admins,DC=example,DC=internal"]
+        usersDn: ['${AD_SERVER_ADMINS_DN}']
         # Do not change a username attribute: stigman matches its in-app grants by
         # preferred_username.
         usernameLDAPAttribute: ["samAccountName"]
@@ -153,7 +153,7 @@ components:
             providerId: group-ldap-mapper
             config:
               mode: ["READ_ONLY"]
-              groups.dn: ["OU=CHANGEME-groups,DC=example,DC=internal"]
+              groups.dn: ['${AD_GROUPS_DN}']
               groups.path: ["/"]
               # Every group whose members are added by hand in Keycloak MUST be listed
               # here, or an AD group of the same name would grant it. Keep in step with
@@ -177,7 +177,7 @@ components:
       config:
         <<: *shared
         priority: ["1"]
-        usersDn: ["OU=CHANGEME-server-admins-old,DC=example,DC=internal"]
+        usersDn: ['${AD_SERVER_ADMINS_OLD_DN}']
       subComponents:
         org.keycloak.storage.ldap.mappers.LDAPStorageMapper:
           - name: username
@@ -203,7 +203,7 @@ components:
       config:
         <<: *shared
         priority: ["2"]
-        usersDn: ["OU=CHANGEME-users,DC=example,DC=internal"]
+        usersDn: ['${AD_USERS_DN}']
         usernameLDAPAttribute: ["userPrincipalName"]
       subComponents:
         org.keycloak.storage.ldap.mappers.LDAPStorageMapper:

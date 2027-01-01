@@ -1,0 +1,6 @@
+# One file per network, named after the <network> part of its cluster names. Every cluster
+# applies all of them to flux-system, but copies only its own network's into the namespaces.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - neta.yaml

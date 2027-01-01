@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Rewrite the DoD section of shared/resourcesets/trustedca.yaml from DoD PKCS#7 releases.
+"""Rewrite the DoD section of one network's shared/resourcesets/trustedca/<network>.yaml from a DoD PKCS#7 release.
 
-Takes the .p7b files (DER or PEM) of the unpacked DoD PKI CA certificate bundles, one for each
-network this repo serves. They replace the whole section, so pass all of them on every run: the
-certificates of a release left out are removed. Writes the certificates as PEM, each under a comment with its name and expiry date. Certificates that
+Takes one .p7b file (DER or PEM) of the unpacked DoD PKI CA certificate bundle and writes its
+certificates as PEM, each under a comment with its name and expiry date. Certificates that
 are expired or have fewer than 14 days left are left out and named, because
-scripts/validate-certificates would fail on them. Anything in a file that is not a valid CA
+scripts/validate-certificates would fail on them. Anything in the file that is not a valid CA
 certificate stops the run, and nothing is written. The internal CA's section and the rest of
 the file are never touched.
-It does not verify a release's signature: do that first (README "Update the DoD CAs").
-Usage: python scripts/update-dodca <release>.p7b... [--root <folder>], or scripts/update-dodca on
+It does not verify the release's signature: do that first (README "Update the DoD CAs").
+Usage: python scripts/update-dodca <network> <release>.p7b [--root <folder>], or scripts/update-dodca on
 Linux through the shebang. Needs python3 and PyYAML. It writes to this repo from any folder,
 or to the repo at --root.
 """
@@ -61,66 +60,54 @@ def pkcs7_certificates(data):
             for _, _, whole in elements(content)]
 
 
-def read_release(release):
-    """Return the certificates of one .p7b file that are not near expiry, or None after
-    printing why there are none or the file is wrong. Names the ones it leaves out."""
+def main():
+    args = repo.parse_args(
+        __doc__,
+        ("network", {"help": "the network whose file to rewrite, such as neta"}),
+        ("release", {"help": "the DoD release's .p7b file"}))
+    target = f"{cacerts.TRUSTED_CA}/{args.network}.yaml"
     try:
-        with open(release, "rb") as f:
+        with open(args.release, "rb") as f:
             ders = pkcs7_certificates(f.read())
     except OSError as e:
-        print(f"Cannot read {release}: {e.strerror}")
-        return None
+        print(f"Cannot read {args.release}: {e.strerror}")
+        return 1
     except ValueError:
-        print(f"Not a PKCS#7 certificate file: {release}")
-        return None
+        print(f"Not a PKCS#7 certificate file: {args.release}")
+        return 1
 
     kept, left_out = [], []
     for number, der in enumerate(dict.fromkeys(ders), 1):
         try:
             certificate = cacerts.read_certificate(der)
         except ValueError as e:
-            print(f"{release}: certificate {number}: {e}")
-            return None
+            print(f"{args.release}: certificate {number}: {e}")
+            return 1
         (kept if certificate.days_left >= cacerts.EXPIRY_DAYS else left_out).append(certificate)
     for certificate in left_out:
         print(f"Left out, expired or about to: {certificate.name} ({certificate.expires})")
     if not kept:
-        print(f"No certificate to write in {release}")
-        return None
-    return kept
+        print(f"No certificate to write in {args.release}")
+        return 1
 
-
-def main():
-    args = repo.parse_args(__doc__, ("releases", {
-        "nargs": "+", "metavar": "release", "help": "a DoD release's .p7b file, one per network"}))
-    section, written = "", set()
-    for release in args.releases:
-        certificates = read_release(release)
-        if certificates is None:
-            return 1
-        section += f"# Release file: {os.path.basename(release)}\n"
-        for certificate in certificates:
-            # A CA that several releases hold is written once, under the first.
-            if certificate.der in written:
-                continue
-            written.add(certificate.der)
-            section += f"# {certificate.name}, expires {certificate.expires}\n"
-            section += ssl.DER_cert_to_PEM_cert(certificate.der)
-
-    path = os.path.join(args.root, cacerts.TRUSTED_CA)
+    path = os.path.join(args.root, target)
     try:
         with open(path, encoding="utf-8") as f:
             before, _, after = cacerts.split_sections(f.read())
     except OSError as e:
-        print(f"Cannot read {cacerts.TRUSTED_CA}: {e.strerror}")
+        print(f"Cannot read {target}: {e.strerror}")
         return 1
     except ValueError as e:
-        print(f"{cacerts.TRUSTED_CA}: {e}")
+        print(f"{target}: {e}")
         return 1
+    section = f"# Release file: {os.path.basename(args.release)}\n"
+    for certificate in kept:
+        section += f"# {certificate.name}, expires {certificate.expires}\n"
+        section += ssl.DER_cert_to_PEM_cert(certificate.der)
     section = "".join(f"    {line}\n" for line in section.splitlines())
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(before + section + after)
-    print(f"Wrote the DoD section of {cacerts.TRUSTED_CA}: {len(written)} certificates.")
+    print(f"Wrote the DoD section of {target}: {len(kept)} certificates.")
     return 0
 
 

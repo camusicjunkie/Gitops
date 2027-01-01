@@ -23,7 +23,7 @@ spec:
     # Headlamp fetches Keycloak's discovery document from the external
     # hostname, whose gateway certificate the internal CA signs;
     # -oidc-ca-file trusts the CAs in ConfigMap trusted-ca, for OIDC calls only
-    # (shared/resourcesets/trustedca.yaml).
+    # (shared/resourcesets/trustedca/).
     config:
       inCluster: true
       extraArgs:

@@ -8,7 +8,7 @@ The links between components, today `istio-system` on `cert-manager`, `headlamp`
 
 ## trust-manager is gone
 
-`trusted-ca` holds the DoD CAs and the internal CA, which are both static files in Git. trust-manager only joined and copied them, and for that it put a controller, a webhook and a dependency on cert-manager in front of every app that needs a CA. The Flux Operator's `copyFrom` annotation already did the same job for `harbor-ca`.
+`trusted-ca` holds the DoD CAs and the internal CA, which are both static certificates in Git, in one file per network (`shared/resourcesets/trustedca/`). A cluster copies only its own network's. trust-manager only joined and copied them, and for that it put a controller, a webhook and a dependency on cert-manager in front of every app that needs a CA. The Flux Operator's `copyFrom` annotation already did the same job for `harbor-ca`.
 
 Bring it back, or something like it, when a CA has to come from inside the cluster instead of Git, or when an app needs a Java keystore (JKS or PKCS#12).
 
@@ -28,4 +28,5 @@ The evidence is in `docs/research/deploymentordering.md`.
 - On a new cluster, Headlamp can run for a few minutes before its AuthorizationPolicies exist (ADR 0003). It has no route yet, and users still have to sign in. Kyverno's policies may not be in place when the first app Pods start.
 - An app that needs a component other than Istio, such as CNPG or a future External Secrets, has no way to declare it yet. Give apps the same `inputs.yaml` when the first one needs it, and do not add the component to the `apps` ResourceSet's `dependsOn`.
 - Nothing in the cluster checks the PEM in `trusted-ca`. `scripts/validate-certificates` does, in CI and the pre-commit hook.
-- A missing `trusted-ca` source in `flux-system` stops the `namespaces` ResourceSet, and with it new namespaces, as a missing `harbor-ca` does.
+- Every network gets an identical copy of this repo, so bootstrap writes the Secrets that differ per network, the internal CA's key pair and the AD bind password, to `flux-system`. The same ResourceSet copies them to the one namespace that needs each.
+- A missing source in `flux-system`, such as the file of a new network, stops the `namespaces` ResourceSet, and with it new namespaces. Bootstrap therefore refuses a workload cluster without them.

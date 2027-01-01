@@ -16,9 +16,10 @@ terraform {
 
 locals {
   # <network>-<env>-<color> -> ["<network>", "<env>", "<color>"]
-  cluster_parts = split("-", var.cluster_name)
-  cluster_env   = local.cluster_parts[1]
-  cluster_color = local.cluster_parts[2]
+  cluster_parts   = split("-", var.cluster_name)
+  cluster_network = local.cluster_parts[0]
+  cluster_env     = local.cluster_parts[1]
+  cluster_color   = local.cluster_parts[2]
 
   # The release bootstrap/mirror/mirror.sh mirrors, unless the variable pins one.
   flux_operator_version = coalesce(var.flux_operator_version, trimspace(file("${path.root}/../fluxoperatorversion")))
@@ -34,7 +35,9 @@ locals {
   })
 
   # Every Secret the module writes into flux-system, and when a cluster gets
-  # it. A management cluster gets the three token Secrets whose token is set.
+  # it. A management cluster gets the three token Secrets whose token is set, a
+  # workload cluster the two its namespaces ResourceSet copies on to
+  # cert-manager and sso (shared/resourcesets/namespaces.yaml).
   # yamlencode does the quoting, so a value reaches the Secret as given. The
   # PEM values keep the form a YAML block scalar gave them: trimmed, one
   # trailing newline.
@@ -54,6 +57,24 @@ locals {
       create = true
       type   = "Opaque"
       data   = { "ca.crt" = "${trimspace(var.harbor_ca)}\n" }
+    }
+    gitlab-notification = {
+      create = true
+      type   = "Opaque"
+      data   = { token = var.gitlab_notification_token }
+    }
+    internal-ca-keypair = {
+      create = !local.is_management
+      type   = "kubernetes.io/tls"
+      data = {
+        "tls.crt" = "${trimspace(var.internal_ca_cert)}\n"
+        "tls.key" = "${trimspace(base64decode(var.internal_ca_key_b64))}\n"
+      }
+    }
+    activedirectory-bind = {
+      create = !local.is_management
+      type   = "Opaque"
+      data   = { password = var.ad_bind_password }
     }
     image-automation-push = {
       create = local.is_management && var.image_automation_git_token != ""
@@ -174,12 +195,14 @@ module "flux_operator_bootstrap" {
         {
           NETWORK_DOMAIN = var.network_domain
           CLUSTER_NAME   = var.cluster_name
-          CLUSTER_ENV    = local.cluster_env
-          CLUSTER_COLOR  = local.cluster_color
-          HARBOR_HOST    = var.harbor_host
-          HARBOR_PROJECT = var.harbor_project
-          GIT_REPO_URL   = var.git_repo_url
-          STORAGE_CLASS  = var.storage_class
+          # Picks the network's file in shared/resourcesets/trustedca/.
+          CLUSTER_NETWORK = local.cluster_network
+          CLUSTER_ENV     = local.cluster_env
+          CLUSTER_COLOR   = local.cluster_color
+          HARBOR_HOST     = var.harbor_host
+          HARBOR_PROJECT  = var.harbor_project
+          GIT_REPO_URL    = var.git_repo_url
+          STORAGE_CLASS   = var.storage_class
         },
         local.is_management ? {
           DEVCONTAINER_REPO_URL = var.devcontainer_repo_url
@@ -194,7 +217,17 @@ module "flux_operator_bootstrap" {
           DEVCONTAINER_SITE_CA_B64     = base64encode(coalesce(var.devcontainer_site_ca, var.harbor_ca))
           DEVCONTAINER_GATEWAY_ADDRESS = var.devcontainer_gateway_address
           DEVCONTAINER_POD_CIDR        = var.devcontainer_pod_cidr
-        } : {}
+        } : {},
+        local.is_management ? {} : {
+          # Keycloak's Active Directory (apps/sso/configs/configcli/realm/).
+          AD_CONNECTION_URL       = var.active_directory.connection_url
+          AD_BIND_DN              = var.active_directory.bind_dn
+          AD_SERVER_ADMINS_DN     = var.active_directory.server_admins_dn
+          AD_SERVER_ADMINS_OLD_DN = var.active_directory.server_admins_old_dn
+          AD_USERS_DN             = var.active_directory.users_dn
+          AD_GROUPS_DN            = var.active_directory.groups_dn
+          AD_STIGMAN_ADMINS_GROUP = var.active_directory.stigman_admins_group
+        }
       )
     }
   }

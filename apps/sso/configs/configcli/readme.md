@@ -18,7 +18,6 @@ realm/
   groups.yaml         every group: flux-admins, headlamp-admins, the stigman admin group
   userfederation.yaml the three Active Directory providers and their mappers
 secrets/              SOPS-encrypted Secrets the CronJob reads
-  activedirectory.yaml activedirectory-bind: password of the AD bind account
   admin.yaml          keycloak-config-cli-admin: admin API credentials
   fluxweb.yaml        flux-web-client-secret
   headlamp.yaml       headlamp-client-secret
@@ -115,20 +114,38 @@ alone, because it did not make them.
 change.** The three providers share one `group` mapper (a YAML anchor), so there is one filter
 to edit: add another `(cn=<group>)` inside `(!(|...))`.
 
-### Dummies to replace
+### Active Directory settings
 
-This repo holds dummy values only. In the work-side copy, replace every one of these before
-Keycloak can reach AD. `git grep -nE 'CHANGEME|example\.internal' -- apps/sso` finds them all
-except the bind password, which is encrypted.
+Each network has its own Active Directory, so nothing about it is in Git. Set two CI/CD
+variables in the network's GitLab; bootstrap writes them to the cluster, and a change needs the
+bootstrap pipeline to run again on each cluster.
 
-| File | Field | Replace with |
+`TF_VAR_ad_bind_password` is the password of the bind account. config-cli reads one that starts
+with `{` or `[` as YAML, and expands `$(...)` in it, so bootstrap refuses both.
+
+`TF_VAR_active_directory` holds the rest, with every field set:
+
+```hcl
+{
+  connection_url       = "ldap://dc01.example.internal:389 ldap://dc02.example.internal:389"
+  bind_dn              = "CN=keycloak-bind,OU=service-accounts,DC=example,DC=internal"
+  server_admins_dn     = "OU=server-admins,DC=example,DC=internal"
+  server_admins_old_dn = "OU=server-admins-old,DC=example,DC=internal"
+  users_dn             = "OU=users,DC=example,DC=internal"
+  groups_dn            = "OU=groups,DC=example,DC=internal"
+  stigman_admins_group = "stigman-admins"
+}
+```
+
+| Field | Used in | What it is |
 | :--- | :--- | :--- |
-| `realm/userfederation.yaml` | `connectionUrl` | the domain controllers, as `ldap://<host>:389` separated by spaces; each host name must be in that server's certificate |
-| `realm/userfederation.yaml` | `bindDn` | DN of the bind account |
-| `realm/userfederation.yaml` | `usersDn`, once in each of the three providers | the OU that holds those accounts |
-| `realm/userfederation.yaml` | `groups.dn` | the OU that holds the AD groups |
-| `realm/groups.yaml` | the group `CHANGEME-stigman-admins` | `cn` of the AD group for stigman admins |
-| `secrets/activedirectory.yaml` | `password` (edit with `sops`) | password of the bind account; config-cli reads one that starts with `{` or `[` as YAML, and expands `$(...)` in it, so avoid both |
+| `connection_url` | `realm/userfederation.yaml` | the domain controllers, as `ldap://<host>:389` separated by spaces; each host name must be in that server's certificate |
+| `bind_dn` | `realm/userfederation.yaml` | DN of the bind account |
+| `server_admins_dn`, `server_admins_old_dn`, `users_dn` | `realm/userfederation.yaml` | the OU that holds the accounts of each of the three providers |
+| `groups_dn` | `realm/userfederation.yaml` | the OU that holds the AD groups |
+| `stigman_admins_group` | `realm/groups.yaml` | `cn` of the AD group for stigman admins |
+
+In HCL a backslash in a DN is written twice (`\\,`).
 
 Keycloak checks the domain controllers' certificates against the shared `trusted-ca` bundle
 (README, "Trusted CA Bundle"), so there is no CA to set here. Check that the CA that issued them

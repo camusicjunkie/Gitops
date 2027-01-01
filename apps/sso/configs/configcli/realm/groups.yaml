@@ -31,8 +31,9 @@ groups:
   - name: headlamp-admins
 
   # stigman admins. Members come from the AD group of the same name, through the group
-  # mapper in userfederation.yaml. CHANGEME: must equal that AD group's cn.
-  - name: CHANGEME-stigman-admins
+  # mapper in userfederation.yaml. The name is that AD group's cn on this
+  # network, from TF_VAR_active_directory.
+  - name: '${AD_STIGMAN_ADMINS_GROUP}'
     clientRoles:
       stigman:
         - admin

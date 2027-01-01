@@ -1,18 +1,18 @@
-# Every CA an app may need to trust: the DoD CAs and the internal CA of every network this
-# repo is mirrored to, so each network also trusts the others' CAs. The namespaces
-# ResourceSet (namespaces.yaml) copies this ConfigMap into every component and app
-# namespace together with the Namespace, so any Pod can mount it (ADR 0006).
+# Every CA an app on network "neta" may need to trust: the DoD CAs and the network's
+# internal CA. On clusters named neta-*, the namespaces ResourceSet (namespaces.yaml) copies
+# this ConfigMap as trusted-ca into every component and app namespace together with the
+# Namespace, so any Pod can mount it (ADR 0006).
 #
 # Two sections, whose marker lines must stay: scripts/update-dodca rewrites the DoD
-# section from the DoD PKCS#7 releases, and the internal CAs' is edited by hand. Never put
-# a private key here. The internal CA's key pair is apps/cert-manager/configs/ca/secret.yaml;
+# section from a DoD PKCS#7 release, and the internal CA's is edited by hand. Never put a
+# private key here. The internal CA's key pair is in the network's GitLab CI/CD variables;
 # while that CA is being rotated, its section holds the old and the new certificate
 # (README "Rotate the internal CA"). Certificates named CHANGEME are stand-ins, whose
 # private keys were discarded.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: trusted-ca
+  name: trusted-ca-neta
   namespace: flux-system
   labels:
     # The namespaces ResourceSet copies a change at once, not at its next interval.

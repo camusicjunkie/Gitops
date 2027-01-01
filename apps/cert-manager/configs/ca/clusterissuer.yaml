@@ -4,4 +4,6 @@ metadata:
   name: ${CLUSTER_ISSUER}
 spec:
   ca:
+    # Each network's own CA: bootstrap writes it to flux-system, and the namespaces
+    # ResourceSet copies it here (README "Secrets Management").
     secretName: internal-ca-keypair

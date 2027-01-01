@@ -7,5 +7,6 @@ spec:
   # Supported types include: gitlab, slack, msteams, generic, generic-hmac
   type: gitlab
   address: "${GIT_REPO_URL}"
+  # Written by bootstrap from TF_VAR_gitlab_notification_token.
   secretRef:
     name: gitlab-notification

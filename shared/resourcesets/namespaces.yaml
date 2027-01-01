@@ -17,8 +17,10 @@
 #
 # It also copies what every namespace needs from flux-system: harbor-ca
 # (OCIRepository certSecretRef), harbor-pull (OCIRepository secretRef, Pod
-# imagePullSecrets) and the trusted-ca ConfigMap (trustedca.yaml), which a Pod
-# mounts to trust the DoD and internal CAs. fluxcd.controlplane.io/copyFrom
+# imagePullSecrets) and the trusted-ca ConfigMap, from the cluster's network's file in
+# trustedca/, which a Pod mounts to trust the DoD and internal CAs. An entry's secrets
+# list names more Secrets to copy from flux-system, which bootstrap writes there
+# (bootstrap/vks/main.tf): values that differ per network and so are not in Git. fluxcd.controlplane.io/copyFrom
 # only works on objects a ResourceSet applies. component-controllers waits for
 # this ResourceSet, so the copies exist before any source or Pod needs them
 # (ADR 0006). prune: disabled keeps a namespace and its data when its entry or
@@ -41,6 +43,10 @@ spec:
   inputs:
     - name: cert-manager
       labels: {}
+      secrets:
+        # The internal CA's key pair, for the ClusterIssuer.
+        - name: internal-ca-keypair
+          type: kubernetes.io/tls
     - name: cnpg
       labels: {}
     - name: headlamp
@@ -62,6 +68,10 @@ spec:
         # Enrolls Keycloak and its database in the Istio ambient mesh.
         # require-ambient-dataplane checks app namespaces only.
         istio.io/dataplane-mode: ambient
+      secrets:
+        # Password of the account Keycloak binds to Active Directory with.
+        - name: activedirectory-bind
+          type: Opaque
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: apps
@@ -113,4 +123,17 @@ spec:
       name: trusted-ca
       namespace: << $name >>
       annotations:
-        fluxcd.controlplane.io/copyFrom: flux-system/trusted-ca
+        fluxcd.controlplane.io/copyFrom: flux-system/trusted-ca-${CLUSTER_NETWORK}
+    << if hasKey inputs "secrets" ->>
+    << range inputs.secrets ->>
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: << .name >>
+      namespace: << $name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/<< .name >>
+    type: << .type >>
+    << end ->>
+    << end ->>

@@ -9,6 +9,10 @@ metadata:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   interval: 30m
+  # On a new cluster the API waits for the midworld realm (wait-for-realm below),
+  # which can take Keycloak's start plus 5 minutes, longer than the default 5m.
+  # No longer than the app Kustomization's timeout (shared/resourcesets/apps.yaml).
+  timeout: 10m
   chartRef:
     kind: OCIRepository
     name: stigman

@@ -1,0 +1,142 @@
+# Secrets and settings for a connected and a disconnected network
+
+Date: 2027-01-01. This compares ways to run one Flux repo on two networks, where the repo is carried one way from the connected network to the disconnected one, and SOPS with GitLab CI/CD variables as the place for secrets. "Inference" marks our reasoning, not something a source says. Nothing here is a compliance decision, and the two-repo layout has not been run on a cluster.
+
+## Short answer
+
+- **One shared repo, identical on both networks, with no secrets in it.** On the disconnected side it is read-only.
+- **One small repo per network, only on that network's GitLab.** It holds that network's SOPS secrets, its Active Directory settings and its trusted CAs. Each network has its own age key and its own passwords.
+- **GitLab variables only for what a cluster needs before Flux can decrypt Git.**
+- **OpenBao with the External Secrets Operator (ESO) is a later option** for the values that need read auditing or rotation.
+
+Flux documents each building block, including [a separate secrets repo with its own GitRepository and Kustomization][sops-guide]. We found no official page on two networks with one-way transfer, so combining them this way is inference.
+
+## Where each value belongs
+
+If a cluster needs a value before Flux can decrypt Git, it is a bootstrap variable. If it differs per network, it goes in that network's repo, encrypted when secret. Everything else is shared. (Inference: no source gives a full list of Flux bootstrap secrets.)
+
+| Value | Home | Later, with OpenBao |
+| :--- | :--- | :--- |
+| Internal CA key pair | Network repo, SOPS | Move first |
+| AD bind password | Network repo, SOPS | Move early |
+| App database, admin and OIDC client credentials | Network repo, SOPS | Good candidates |
+| GitLab notification and webhook tokens | Network repo, SOPS | Can stay in SOPS |
+| AD settings and group names | Network repo, plain ConfigMap | Stay in Git |
+| Trusted CA certificates | Network repo, plain ConfigMap with the same name on each network | Stay in Git |
+| Git deploy token, Harbor robot account, Harbor CA | GitLab variable | Stay |
+| age private key | GitLab variable, a different key per network, with an offline backup there | Needed until no SOPS file is left |
+| Domain, Harbor host, Git URLs, storage class | GitLab variable, then `flux-runtime-info` | Stay |
+| Manifests, versions, names of the required values | Shared repo | Stay |
+
+## SOPS or GitLab variables
+
+Flux decrypts SOPS files itself, with no extra controller, and age needs no service to reach ([Flux][secrets-mgmt]). GitLab says variables suit data that "can be exposed without risk of exploitation", and that sensitive data belongs in a secrets manager. Without one, its fallback is to mask, hide and protect the variable ([GitLab][pipeline-security]).
+
+| Question | SOPS in Git | GitLab variables | Better |
+| :--- | :--- | :--- | :--- |
+| Kept in step with the cluster? | Yes, [each reconcile overrides drift][kustomization] | No, [the bootstrap Job reruns only when an input changes][bootstrap-module] | SOPS |
+| Review, history, rollback | Merge requests and diffs; names readable, values not | None documented; [change events need Premium or Ultimate][audit-events] | SOPS |
+| Changing a value | One merge per network | One edit, then a pipeline per cluster | SOPS |
+| Rebuild after losing GitLab | Any clone plus the age key | [The database plus the secrets file][gitlab-backup] | SOPS |
+| Exposure in pipelines | Only the age key | [Anyone whose pipeline change runs can extract them][variable-security] | SOPS |
+| Format | Normal Secret manifests | [Masking needs one line, no spaces, 8 characters or more][masking] | SOPS |
+| Usable before Flux starts | No, something must deliver the key | Yes | GitLab |
+| What a leaked key exposes | [Every old version in Git history][secrets-mgmt] | No ciphertext in Git | GitLab |
+| Who read the value? | Not recorded | [API reads only, through audit streaming][audit-events] | Neither |
+| Automatic rotation | No | None documented | Neither |
+
+### Using SOPS well
+
+- **Never mix networks' files in one Kustomization.** One file without a matching key fails all of it (tested).
+- **Changing recipients does not protect old versions.** `sops updatekeys` keeps the data key and `sops rotate` replaces it, but a removed key still opens earlier commits (tested). SOPS says to [change the secrets themselves][sops-keys] after removing a compromised key.
+- **Prefer post-quantum age keys** (`age1pq1...`, age 1.3.0 or later). age says files recorded under an [`age1...` key][age-readme] should be assumed readable in the future. SOPS 3.13.3 and kustomize-controller 1.10.3 handled the new type (tested).
+- **Keep the key and the ciphertext under separate accounts**, as [Flux advises][co-locate].
+- **Do not describe age as FIPS-validated.** We found no validation for it. Ask whoever approves cryptography on the network.
+
+## Layouts
+
+Everything in a repo that is carried one way was written on the connected network. That decides the layout.
+
+| Layout | For | Against | Verdict |
+| :--- | :--- | :--- | :--- |
+| Identical repo, values in GitLab variables | Simplest transfer | No history, review or drift correction for the values | Interim |
+| Folder per network in one repo | Closest to [ControlPlane's example][d2-fleet]; one CI checks both | The disconnected network's settings and ciphertext are written and stored on the connected one | Only for differences that are not sensitive |
+| **Shared repo plus a repo per network** | Values have full history on their own network; local changes have a place | One more repo, and the two must agree on names | **Recommended** |
+| Fork on the disconnected side | Anything can change locally | Every import is a merge, and the sides drift apart | Avoid |
+
+Big Bang, which also uses Flux and SOPS, is the closest precedent. It keeps customer values in a [separate environment repo][bigbang-first] and leaves the product repo unedited. Platform One's template asks for [a dedicated repo per impact level][p1-template], hosted at that level, even when the repos use encryption.
+
+### How Flux reads both repos
+
+A sketch, not run on a cluster. Bootstrap adds `NETWORK_REPO_URL` to `flux-runtime-info`.
+
+```yaml
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: network-config
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: ${NETWORK_REPO_URL}
+  ref:
+    branch: main
+  secretRef:
+    name: flux-system           # if one group deploy token covers both repos
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: network-config
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 2m
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: network-config
+  path: ./workload
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age            # the same name, a different key on each network
+```
+
+It writes the Secrets, a `network-settings` ConfigMap and `trusted-ca` into `flux-system`. The `namespaces` ResourceSet waits for it and copies to each namespace what it needs. App inputs such as `stigman` need a `secrets` list for that first; only components have one.
+
+### Running it
+
+- **Move images and charts before Git**, so Flux never points at something Harbor lacks. Big Bang says the same, and never to point a disconnected production cluster at [a moving branch][bigbang-airgap].
+- **Run the shared repo's image automation on the connected side only.** Its updates arrive with the next transfer. Merging them on the other side would make the branches diverge. (Inference)
+- **List the required names in the shared repo** and check them in each network repo's CI, so a new one is found before the transfer. (Inference)
+
+## OpenBao later
+
+OpenBao with ESO adds read auditing, central revocation and rotation without a commit. It also adds a stateful service per network, with unseal keys, backups and upgrades; if its seal key is lost, [the data cannot be recovered, even from backups][openbao-seal]. Search results, not pages we could open, say VCF offers it as a Supervisor service with an ESO add-on. Before relying on that, ask Broadcom how unseal keys are held and how backup works.
+
+Moving is cheap if apps refer only to Secret names: each SOPS file is replaced by an `ExternalSecret` of the same name. Never let both manage one Secret.
+
+## Tested and not tested
+
+- **Tested outside a cluster**, with SOPS 3.13.3 and kustomize-controller 1.10.3's own decryption code: a key per folder, a file without a matching key, post-quantum keys, and removing a key. Without a `decryption` block there is no error, and the ciphertext becomes the value.
+- **Not tested:** the second GitRepository and its ordering, copying every Secret from it, `copyFrom` with a missing source, moving live Secrets without pruning them, the transfer itself, and OpenBao or ESO.
+
+[sops-guide]: https://fluxcd.io/flux/guides/mozilla-sops/
+[secrets-mgmt]: https://fluxcd.io/flux/security/secrets-management/
+[co-locate]: https://fluxcd.io/flux/security/secrets-management/#dont-co-locate-ciphertext-with-encryption-keys
+[kustomization]: https://fluxcd.io/flux/components/kustomize/kustomizations/
+[bootstrap-module]: https://github.com/controlplaneio-fluxcd/terraform-kubernetes-flux-operator-bootstrap/blob/main/README.md
+[d2-fleet]: https://github.com/controlplaneio-fluxcd/d2-fleet/tree/main/clusters
+[pipeline-security]: https://docs.gitlab.com/ci/pipeline_security/
+[audit-events]: https://docs.gitlab.com/user/compliance/audit_event_types/
+[gitlab-backup]: https://docs.gitlab.com/administration/backup_restore/troubleshooting_backup_gitlab/#when-the-secrets-file-is-lost
+[variable-security]: https://docs.gitlab.com/ci/variables/#cicd-variable-security
+[masking]: https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable
+[sops-keys]: https://getsops.io/docs/usage/key-management/
+[age-readme]: https://github.com/FiloSottile/age/blob/v1.4.0/README.md
+[bigbang-first]: https://github.com/DoD-Platform-One/bigbang/blob/master/docs/getting-started/first-deployment.md
+[bigbang-airgap]: https://github.com/DoD-Platform-One/bigbang/blob/master/docs/installation/environments/airgap.md
+[p1-template]: https://raw.githubusercontent.com/DoD-Platform-One/template/main/README.md
+[openbao-seal]: https://github.com/openbao/openbao/blob/main/website/content/docs/concepts/seal.mdx

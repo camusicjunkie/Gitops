@@ -13,15 +13,16 @@
 # app.kubernetes.io/part-of: apps, which require-ambient-dataplane selects on.
 # The apps ResourceSet adds their RBAC and AuthorizationPolicies (ADR 0002,
 # 0003); a new app folder needs no edit here. Component namespaces carry
-# app.kubernetes.io/part-of: components. The trusted-ca Bundle
-# (apps/trust-manager/configs/bundle.yaml) selects both values.
+# app.kubernetes.io/part-of: components.
 #
-# It also copies harbor-ca (OCIRepository certSecretRef) and harbor-pull
-# (OCIRepository secretRef, Pod imagePullSecrets) into each namespace from
-# flux-system (fluxcd.controlplane.io/copyFrom only works on objects a
-# ResourceSet applies). component-controllers waits for it, so the Secrets
-# exist before any source or Pod needs them. prune: disabled keeps a
-# namespace and its data when its entry or folder is removed.
+# It also copies what every namespace needs from flux-system: harbor-ca
+# (OCIRepository certSecretRef), harbor-pull (OCIRepository secretRef, Pod
+# imagePullSecrets) and the trusted-ca ConfigMap (trustedca.yaml), which a Pod
+# mounts to trust the DoD and internal CAs. fluxcd.controlplane.io/copyFrom
+# only works on objects a ResourceSet applies. component-controllers waits for
+# this ResourceSet, so the copies exist before any source or Pod needs them
+# (ADR 0006). prune: disabled keeps a namespace and its data when its entry or
+# folder is removed.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:
@@ -29,7 +30,7 @@ metadata:
   namespace: flux-system
 spec:
   # Without it, a new apps provider's empty first export would delete every
-  # app namespace's harbor-ca and harbor-pull copies (ADR 0005).
+  # app namespace's harbor-ca, harbor-pull and trusted-ca copies (ADR 0005).
   dependsOn:
     - apiVersion: fluxcd.controlplane.io/v1
       kind: ResourceSetInputProvider
@@ -61,8 +62,6 @@ spec:
         # Enrolls Keycloak and its database in the Istio ambient mesh.
         # require-ambient-dataplane checks app namespaces only.
         istio.io/dataplane-mode: ambient
-    - name: trust-manager
-      labels: {}
   inputsFrom:
     - kind: ResourceSetInputProvider
       name: apps
@@ -107,3 +106,11 @@ spec:
       annotations:
         fluxcd.controlplane.io/copyFrom: flux-system/harbor-pull
     type: kubernetes.io/dockerconfigjson
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: trusted-ca
+      namespace: << $name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/trusted-ca

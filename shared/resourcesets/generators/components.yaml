@@ -1,6 +1,7 @@
 # One artifact per component folder (apps/<component>/controllers), holding
 # its controllers/ and configs/ for the ResourceSets in controllers.yaml and
-# configs.yaml.
+# configs.yaml. inputsFrom publishes the artifact's inputs.yaml in its status, and
+# the components provider passes it on, as inputs.dependsOn in configs.yaml.
 apiVersion: source.extensions.fluxcd.io/v1beta1
 kind: ArtifactGenerator
 metadata:
@@ -21,7 +22,15 @@ spec:
   artifacts:
     - name: "component-{component}"
       originRevision: "@repo"
+      inputsFrom: "@artifact/inputs.yaml"
+      # Rules run in order, and a later one overwrites an earlier one's file.
       copy:
+        # The default, for a component without an inputs.yaml: no extra dependencies.
+        - from: "@repo/apps/inputs.yaml"
+          to: "@artifact/inputs.yaml"
+        - from: "@repo/apps/{component}/inputs.yaml"
+          to: "@artifact/inputs.yaml"
+          optional: true
         - from: "@repo/apps/{component}/controllers/**"
           to: "@artifact/controllers/"
         - from: "@repo/apps/{component}/configs/**"

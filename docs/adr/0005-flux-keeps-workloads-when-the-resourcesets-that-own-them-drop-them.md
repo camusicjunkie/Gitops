@@ -12,6 +12,6 @@ This covers losing a whole folder. Keeping a stateful object that leaves Git ins
 ## Consequences
 
 - Retiring an app or a component is a manual step after the folder is removed: delete the namespace, and for a component also its CRDs and other cluster-scoped objects. README "Retire an app" and "Retire a component" list the steps.
-- When an app is dropped, the ResourceSets still delete its `allow-nothing` and `allow-same-namespace` AuthorizationPolicies, opening the namespace to the mesh, and its `harbor-ca` and `harbor-pull` copies, so a pod that restarts can't pull its image. These can't move to the `namespaces` ResourceSet, which runs before Istio's CRDs exist. The README says to delete a retired app's namespace promptly.
+- When an app is dropped, the ResourceSets still delete its `allow-nothing` and `allow-same-namespace` AuthorizationPolicies, opening the namespace to the mesh, and its `harbor-ca`, `harbor-pull` and `trusted-ca` copies, so a pod that restarts can't pull its image. These can't move to the `namespaces` ResourceSet, which runs before Istio's CRDs exist. The README says to delete a retired app's namespace promptly.
 - Renaming `apps/<app>/` orphans the old app's workloads in the old namespace and starts the new one empty.
 - A provider that never exports blocks its ResourceSets with `DependencyNotReady`, instead of letting them delete.

@@ -1,0 +1,4 @@
+# Components whose controllers must be Ready before configs/ is applied.
+dependsOn:
+  # HTTPRoute, AuthorizationPolicy
+  - name: istio-system

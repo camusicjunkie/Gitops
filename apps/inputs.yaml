@@ -1,0 +1,6 @@
+# The default for a component without an inputs.yaml of its own: its configs/ wait
+# only for its own controllers/. Copied by shared/resourcesets/generators/components.yaml.
+#
+# To make a component's configs/ wait for other components' controllers/ too, add
+# apps/<component>/inputs.yaml with their names, and say what each is needed for.
+dependsOn: []

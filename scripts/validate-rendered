@@ -15,7 +15,8 @@
 # ResourceSetInputProvider of type ExternalArtifact selects ArtifactGenerators by their
 # commonMetadata labels, and each generator's pathPattern (e.g. @repo/apps/{app}/app)
 # gives one input per matching repo folder, with the fields the provider exports: id,
-# name, namespace, revision, the labels, and the pattern's variable ({app}).
+# name, namespace, revision, the labels, the pattern's variable ({app}), and the keys of
+# the file the artifact's inputsFrom names, such as dependsOn from inputs.yaml.
 #
 # Then each Flux Kustomization on an ExternalArtifact, such as those the apps and
 # component ResourceSets generate for apps/<app>/app, controllers and configs: the
@@ -42,8 +43,7 @@ set -u
 # charts install, which the app and component folders use.
 ALLOW_NO_SCHEMA="security.istio.io/v1/AuthorizationPolicy security.istio.io/v1/PeerAuthentication
 cert-manager.io/v1/Certificate cert-manager.io/v1/ClusterIssuer
-postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno.io/v1/ValidatingPolicy
-trust.cert-manager.io/v1alpha1/Bundle"
+postgresql.cnpg.io/v1/Cluster k8s.keycloak.org/v2beta1/Keycloak policies.kyverno.io/v1/ValidatingPolicy"
 
 # The flux-runtime-info keys bootstrap writes (runtime_info in bootstrap/vks/main.tf), as
 # placeholders. scripts/tests/test_validate_rendered.py fails when the two key sets differ.
@@ -257,6 +257,36 @@ artifact_folder() {
         }
         END { if (found) print folder }' "$1"
 }
+# input_file DIR G I VARIABLE VALUE: the repo file that artifact I of ArtifactGenerator G
+# exports inputs from, with {VARIABLE} filled in; nothing without inputsFrom. For
+# "@artifact/<file>" it is the last copy rule to write that path whose file exists. Rules
+# that copy a folder or a glob are not followed. Prints a failure and returns 1 when the
+# file is missing, as the generator fails. Call it as $(input_file ...).
+input_file() {
+    art=spec.artifacts.$3
+    fill() { printf '%s\n' "$1" | awk -v var="{$2}" -v value="$3" '{
+        while ((i = index($0, var)) > 0) $0 = substr($0, 1, i - 1) value substr($0, i + length(var)); print }'; }
+    ref=$(fill "$(get "$1" "$2" "$art.inputsFrom")" "$4" "$5")
+    [ -n "$ref" ] || return 0
+    found=""
+    case $ref in
+        @artifact/*)
+            n=0
+            while from=$(get "$1" "$2" "$art.copy.$n.from") && [ -n "$from" ]; do
+                if [ "$(fill "$(get "$1" "$2" "$art.copy.$n.to")" "$4" "$5")" = "$ref" ]; then
+                    file=$(fill "$from" "$4" "$5") file=${file#@*/}
+                    if [ -f "$root/$file" ]; then found=$file
+                    elif [ "$(get "$1" "$2" "$art.copy.$n.optional")" != true ]; then
+                        echo "ArtifactGenerator copies $file, which does not exist, to $ref"; return 1
+                    fi
+                fi
+                n=$((n + 1))
+            done ;;
+        *) [ -f "$root/${ref#@*/}" ] && found=${ref#@*/} ;;
+    esac
+    [ -n "$found" ] || { echo "ArtifactGenerator exports inputs from $ref, which does not exist"; return 1; }
+    echo "$found"
+}
 # inputs_for DIR RSET_NS PROVIDER OUT: write one Static provider per input that the
 # ExternalArtifact provider PROVIDER would export, as OUT/<n>.yaml. Prints failures.
 # A subshell, so its variables stay its own. Few processes: each costs on Windows.
@@ -297,16 +327,20 @@ inputs_for() (
         artifacts=$(under "$ad" "$g" spec.artifacts | awk -F '\t' '$1 ~ /^[0-9]+\.name$/ { print $2 }')
         printf '%s\n' "$rows" | while IFS='	' read -r var value; do
             [ -n "$value" ] || continue
+            ai=0
             for a in $artifacts; do
+                file=$(input_file "$ad" "$g" $ai "$var" "$value") || { echo "$file"; exit 1; }
+                ai=$((ai + 1))
                 while :; do
                     case $a in *"{$var}"*) a="${a%%"{$var}"*}$value${a#*"{$var}"}" ;; *) break ;; esac
                 done
-                printf '%s\t%s\t%s\t%s\t%s\n' "$g" "$gns" "$a" "$var" "$value" >>"$iout/list"
+                printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$g" "$gns" "$a" "$var" "$value" "$file" >>"$iout/list"
             done
-        done
+        done || return 1
     done
-    # One provider per line of the list, named as the real one, with the generator's labels.
-    awk -F '\t' -v out="$iout" -v pname="$pname" -v rns="$rns" '
+    # One provider per line of the list, named as the real one, with the generator's labels
+    # and the exported inputs.
+    awk -F '\t' -v out="$iout" -v pname="$pname" -v rns="$rns" -v root="$root" '
         function q(v) { gsub(/\\/, "\\\\", v); gsub(/"/, "\\\"", v); return "\"" v "\"" }
         FILENAME != out "/list" { g = FILENAME; sub(/.*\/labels\./, "", g); labels[g] = labels[g] "    " q($1) ": " q($2) "\n"; next }
         {
@@ -317,6 +351,13 @@ inputs_for() (
             printf "    name: %s\n    namespace: %s\n", q($3), q($2) > f
             printf "    revision: \"latest@sha256:%064d\"\n", 0 > f
             printf "%s    %s: %s\n", labels[$1], q($4), q($5) > f
+            if ($6 != "") {
+                while ((getline text < (root "/" $6)) > 0) {
+                    sub(/\r$/, "", text)
+                    if (text !~ /^---/) print "    " text > f
+                }
+                close(root "/" $6)
+            }
             close(f)
         }' "$iout"/labels.* "$iout/list" 2>/dev/null
     return 0

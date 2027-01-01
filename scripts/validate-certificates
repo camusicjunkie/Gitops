@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Fail when a CA certificate file of the trusted-ca Bundle is missing, broken or near expiry.
+"""Fail when the trusted-ca ConfigMap is missing, or a certificate in it is broken or near expiry.
 
-apps/trust-manager/configs/dodca.yaml (the DoD CAs, written by scripts/update-dodca) and
-internalca.yaml (the internal CA) must both exist and hold only PEM CA certificates under
-ca.crt, with # comment lines allowed between them. A private key, a certificate that is not a
-CA's, and one with fewer than 14 days left each fail. So does the internal CA among the DoD
-certificates: the next DoD release would drop it without anyone noticing.
+shared/resourcesets/trustedca.yaml holds two sections under ca.crt: the DoD CAs, written by
+scripts/update-dodca, and the internal CA. Both must be there, in that order, and hold only PEM
+CA certificates, with # comment lines allowed between them. A private key, a certificate that
+is not a CA's, and one with fewer than 14 days left each fail. So does the internal CA in the
+DoD section: the next DoD release would drop it without anyone noticing.
 Usage: python scripts/validate-certificates [--root <folder>], or scripts/validate-certificates
 on Linux through the shebang. Needs python3 and PyYAML. It checks this repo from any folder, or
 the repo at --root.
@@ -22,24 +22,34 @@ import repo
 PEM_CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL)
 
 
-def read_source(root, path):
-    """Return (certificates, problems) for one source file."""
-    full = os.path.join(root, path)
+def read_sections(root):
+    """Return ((DoD section, internal CA section), None), or (None, problem)."""
+    full = os.path.join(root, cacerts.TRUSTED_CA)
     if not os.path.isfile(full):
-        return [], ["missing"]
+        return None, "missing"
     # The whole file, so a key in a comment or under another data key counts too.
     with open(full, encoding="utf-8") as f:
         if "PRIVATE KEY" in f.read():
-            return [], ["holds a private key"]
-    docs = repo.load_all(root, path)
+            return None, "holds a private key"
+    docs = repo.load_all(root, cacerts.TRUSTED_CA)
     if docs is None:
-        return [], ["not valid YAML"]
+        return None, "not valid YAML"
     if len(docs) != 1 or not repo.is_kind(docs[0], "", "ConfigMap"):
-        return [], ["not a single ConfigMap"]
+        return None, "not a single ConfigMap"
     text = (docs[0].get("data") or {}).get(cacerts.KEY)
     if not isinstance(text, str):
-        return [], [f"no data key {cacerts.KEY}"]
+        return None, f"no data key {cacerts.KEY}"
+    try:
+        before, dod, internal = cacerts.split_sections(text)
+    except ValueError as e:
+        return None, f"{cacerts.KEY} {e}"
+    if before.strip() != cacerts.DOD_MARKER:
+        return None, f'{cacerts.KEY} holds text before "{cacerts.DOD_MARKER}"'
+    return (dod, internal), None
 
+
+def read_certificates(text):
+    """Return (certificates, problems) for one section."""
     certificates, problems = [], []
     blocks = PEM_CERTIFICATE.findall(text)
     if not blocks:
@@ -67,21 +77,25 @@ def read_source(root, path):
 
 def main():
     root = repo.parse_root(__doc__)
+    sections, problem = read_sections(root)
+    if problem:
+        print(f"{cacerts.TRUSTED_CA}: {problem}")
+        return 1
     fail = 0
     found = {}
-    for path in (cacerts.DOD_CA, cacerts.INTERNAL_CA):
-        found[path], problems = read_source(root, path)
+    for name, text in zip(("DoD CAs", "Internal CA"), sections):
+        found[name], problems = read_certificates(text)
         for problem in problems:
-            print(f"{path}: {problem}")
+            print(f"{cacerts.TRUSTED_CA}: {name}: {problem}")
             fail = 1
-    internal = {certificate.der for certificate in found[cacerts.INTERNAL_CA]}
-    for certificate in found[cacerts.DOD_CA]:
+    internal = {certificate.der for certificate in found["Internal CA"]}
+    for certificate in found["DoD CAs"]:
         if certificate.der in internal:
-            print(f"{cacerts.DOD_CA}: {certificate.name} is the internal CA; "
-                  f"it belongs only in {cacerts.INTERNAL_CA}")
+            print(f"{cacerts.TRUSTED_CA}: DoD CAs: {certificate.name} is the internal CA; "
+                  "it belongs only in the Internal CA section")
             fail = 1
     if not fail:
-        print("The trusted-ca sources hold only valid CA certificates.")
+        print("The trusted-ca ConfigMap holds only valid CA certificates.")
     return fail
 
 

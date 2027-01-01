@@ -71,8 +71,8 @@ def expiring(pem, days):
     return ssl.DER_cert_to_PEM_cert(moved)
 
 
-def configmap(name, *pems):
-    """Return a source ConfigMap holding pems under ca.crt."""
-    return (f"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {name}\n"
-            "  namespace: trust-manager\ndata:\n  ca.crt: |\n"
-            + textwrap.indent("".join(pems), "    "))
+def trusted_ca(dod, internal):
+    """Return the trusted-ca ConfigMap holding the text of its two sections."""
+    return ("# Kept by update-dodca.\napiVersion: v1\nkind: ConfigMap\nmetadata:\n"
+            "  name: trusted-ca\n  namespace: flux-system\ndata:\n  ca.crt: |\n"
+            + textwrap.indent(f"# == DoD CAs ==\n{dod}# == Internal CA ==\n{internal}", "    "))

@@ -1,6 +1,7 @@
 # The configs/ half of every component (see controllers.yaml): one
-# <component>-configs Kustomization per apps/<component> folder, started once
-# every controllers Kustomization is Ready so configs can use any CRD.
+# <component>-configs Kustomization per apps/<component> folder. Each waits for
+# its own controllers and for those of the components its apps/<component>/inputs.yaml
+# lists, usually because it uses their CRDs (ADR 0006).
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:
@@ -10,11 +11,6 @@ metadata:
     fluxcd.controlplane.io/reconcileTimeout: "20m"
 spec:
   dependsOn:
-    - apiVersion: fluxcd.controlplane.io/v1
-      kind: ResourceSet
-      name: component-controllers
-      namespace: flux-system
-      ready: true
     # Waits for the provider's first export, as in controllers.yaml.
     - apiVersion: fluxcd.controlplane.io/v1
       kind: ResourceSetInputProvider
@@ -33,6 +29,8 @@ spec:
         name: << inputs.component >>-configs
         namespace: << inputs.provider.namespace >>
       spec:
+        # Its own controllers, then the list from inputs.yaml.
+        dependsOn: << prepend inputs.dependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
         interval: 1h
         retryInterval: 2m
         timeout: 10m
@@ -42,7 +40,7 @@ spec:
         deletionPolicy: Orphan
         wait: true
         # kstatus counts these CRs as current before they are Ready, so wait
-        # would not cover the database, Keycloak or the trusted-ca Bundle.
+        # would not cover the database or Keycloak.
         healthCheckExprs:
           - apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
@@ -52,11 +50,6 @@ spec:
             current: >-
               status.observedGeneration == metadata.generation &&
               status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
-          - apiVersion: trust.cert-manager.io/v1alpha1
-            kind: Bundle
-            current: >-
-              status.conditions.exists(e, e.type == 'Synced' && e.status == 'True' &&
-              e.observedGeneration == metadata.generation)
         sourceRef:
           kind: ExternalArtifact
           name: << inputs.name >>

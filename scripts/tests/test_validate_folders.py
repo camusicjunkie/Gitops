@@ -65,6 +65,7 @@ class ValidateFolders(unittest.TestCase):
         self.root = tmp.name
         # A clean repo: an app, a component and an ambient component with its defaults.
         self.write("shared/resourcesets/namespaces.yaml", NAMESPACES)
+        self.write("apps/inputs.yaml", "dependsOn: []\n")
         self.write("apps/demo/app/kustomization.yaml", KUSTOMIZATION)
         for name in ("plain", "mesh"):
             self.write(f"apps/{name}/controllers/kustomization.yaml", KUSTOMIZATION)
@@ -154,6 +155,69 @@ class ValidateFolders(unittest.TestCase):
 
         self.assertEqual(lines, ["Ambient component without apps/mesh/configs/authorizationpolicies/samenamespace.yaml"])
         self.assertEqual(code, 1)
+
+    def test_inputs_naming_another_component_pass(self):
+        self.write("apps/plain/inputs.yaml", "# why\ndependsOn:\n  - name: mesh\n")
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
+
+    def test_wrong_inputs_fail(self):
+        path = "apps/plain/inputs.yaml"
+        shape = f'Not only a dependsOn list of "name: <component>" entries: {path}'
+        for text, expected in (
+                ("dependsOn:\n  - name: msh\n", f"Lists msh, which is not a component: {path}"),
+                # An app is not a component: it has no controllers Kustomization to wait for.
+                ("dependsOn:\n  - name: demo\n", f"Lists demo, which is not a component: {path}"),
+                ("dependsOn:\n  - name: plain\n",
+                 f"Lists its own component, which configs/ always waits for: {path}"),
+                ("dependsOn:\n  - name: mesh\n  - name: mesh\n", f"Lists mesh twice: {path}"),
+                ("dependsOn: [mesh]\n", shape),
+                ("dependsOn: mesh\n", shape),
+                ("# nothing\n", shape),
+                ("dependson: []\n", shape),
+                ("dependsOn: []\nother: 1\n", shape)):
+            with self.subTest(text):
+                self.write(path, text)
+                code, lines = self.run_script()
+                self.assertEqual(lines, [expected])
+                self.assertEqual(code, 1)
+
+    def test_inputs_in_an_app_fail(self):
+        self.write("apps/demo/inputs.yaml", "dependsOn: []\n")
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["inputs.yaml outside a component: apps/demo/inputs.yaml"])
+        self.assertEqual(code, 1)
+
+    def test_default_inputs_missing_or_not_empty_fail(self):
+        self.write("apps/inputs.yaml", "dependsOn:\n  - name: mesh\n")
+        code, lines = self.run_script()
+        self.assertEqual(lines, ["The default lists components: apps/inputs.yaml"])
+        self.assertEqual(code, 1)
+
+        self.remove("apps/inputs.yaml")
+        code, lines = self.run_script()
+        self.assertEqual(lines, ["Missing: apps/inputs.yaml"])
+        self.assertEqual(code, 1)
+
+    def test_flux_resources_in_configs_fail(self):
+        for kind, api in (("HelmRelease", "helm.toolkit.fluxcd.io/v2"),
+                          ("OCIRepository", "source.toolkit.fluxcd.io/v1")):
+            with self.subTest(kind):
+                text = f"apiVersion: {api}\nkind: {kind}\nmetadata:\n  name: plain\n"
+                # In controllers/ and in an app folder they are where they belong.
+                self.write("apps/plain/controllers/flux.yaml", text)
+                self.write("apps/demo/app/flux.yaml", text)
+                self.write("apps/plain/configs/sub/flux.yaml", text)
+
+                code, lines = self.run_script()
+
+                self.assertEqual(lines, [f"{kind} in configs/, not controllers/: apps/plain/configs/sub/flux.yaml"])
+                self.assertEqual(code, 1)
 
     def test_namespace_under_apps_fails(self):
         # The Namespace is the second document, so the whole file is checked.

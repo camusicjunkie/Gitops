@@ -408,6 +408,55 @@ class ValidateRendered(unittest.TestCase):
               host: ${HARBOR_HOST}
         """)
 
+    def write_exported_inputs(self):
+        """Make write_component_cluster's generator export inputs.yaml, with a default, and its
+        ResourceSet use it, as shared/resourcesets/generators/components.yaml does."""
+        self.write_component_cluster()
+        for path, old, new in (
+                ("clusters/demo/generator.yaml", "      copy:\n", """\
+      inputsFrom: "@artifact/inputs.yaml"
+      copy:
+        - from: "@repo/apps/inputs.yaml"
+          to: "@artifact/inputs.yaml"
+        - from: "@repo/apps/{component}/inputs.yaml"
+          to: "@artifact/inputs.yaml"
+          optional: true
+"""),
+                ("clusters/demo/resourceset.yaml", "        interval: 1h\n", """\
+        dependsOn: << prepend inputs.dependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
+        interval: 1h
+""")):
+            with open(os.path.join(self.root, path), encoding="utf-8") as f:
+                text = f.read()
+            self.assertEqual(text.count(old), 1)
+            self.write(path, text.replace(old, new))
+        self.write("apps/inputs.yaml", "# The default.\ndependsOn: []\n")
+        self.write("apps/other/controllers/kustomization.yaml", "resources: []\n")
+        self.write("apps/other/configs/kustomization.yaml", "resources: []\n")
+        self.write("apps/other/inputs.yaml", "---\n# Why.\ndependsOn:\n  # CRDs\n  - name: demo\n")
+
+    def test_exported_inputs_come_from_the_folder_or_the_default(self):
+        self.write_exported_inputs()
+        out = os.path.join(self.root, "out")
+
+        code, lines = self.run_script("--out", out.replace(os.sep, "/"))
+
+        self.assertEqual(code, 0, lines)
+        with open(os.path.join(out, "demo.yaml"), encoding="utf-8") as f:
+            rendered = f.read()
+        self.assertIn("  dependsOn:\n  - name: demo\n  interval: 1h\n", rendered)
+        self.assertIn("  dependsOn:\n  - name: other\n  - name: demo\n  interval: 1h\n", rendered)
+
+    def test_missing_default_inputs_fail(self):
+        self.write_exported_inputs()
+        os.remove(os.path.join(self.root, "apps/inputs.yaml"))
+
+        code, lines = self.run_script()
+
+        self.assertEqual(lines, ["clusters/demo: ResourceSet flux-system/component-configs: ArtifactGenerator "
+                                 "copies apps/inputs.yaml, which does not exist, to @artifact/inputs.yaml"])
+        self.assertEqual(code, 1)
+
     def test_renders_the_folders_generated_kustomizations_apply(self):
         self.write_component_cluster()
         out = os.path.join(self.root, "out")

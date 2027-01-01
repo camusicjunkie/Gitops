@@ -114,7 +114,7 @@ validate-resourcesets:
   script:
     - scripts/validate-resourcesets
 
-# The trusted-ca Bundle's sources hold only CA certificates, none of them near expiry.
+# The trusted-ca ConfigMap holds only CA certificates, none of them near expiry.
 validate-certificates:
   extends: .validate-scripts
   script:

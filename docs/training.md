@@ -66,6 +66,7 @@ flowchart TD
     TopKS --> Settings
     TopKS --> Gen --> RSIP --> RSApps
     RSIP --> RSComp
+    RSComp -.->|"istio-system-configs Ready"| RSApps
 
     RSApps --> AppKS
     RSComp --> AppKS

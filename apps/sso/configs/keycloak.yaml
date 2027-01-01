@@ -26,7 +26,7 @@ spec:
     user:
       secret: keycloak-bootstrap-admin
   # The CAs trusted for StartTLS to Active Directory (configcli/realm/userfederation.yaml).
-  # trust-manager publishes this ConfigMap (apps/trust-manager/configs/bundle.yaml);
+  # The namespaces ResourceSet copies this ConfigMap here (shared/resourcesets/trustedca.yaml);
   # the operator restarts Keycloak when its content changes.
   truststores:
     trusted-ca:

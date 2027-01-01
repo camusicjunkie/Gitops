@@ -7,9 +7,13 @@ metadata:
     fluxcd.controlplane.io/reconcileTimeout: "20m"
 spec:
   dependsOn:
-    - apiVersion: fluxcd.controlplane.io/v1
-      kind: ResourceSet
-      name: component-configs
+    # This ResourceSet makes AuthorizationPolicies for every app, and almost every app
+    # has an HTTPRoute on main-gateway, so apps wait for the mesh, the gateway and the
+    # ClusterRoles that let them write both. They wait for no other component: an app
+    # that needs one waits for it itself (ADR 0006).
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      name: istio-system-configs
       namespace: flux-system
       ready: true
     # A new provider exports nothing until its first reconcile, and this

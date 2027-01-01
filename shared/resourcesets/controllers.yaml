@@ -8,8 +8,8 @@
 # namespaces ResourceSet (namespaces.yaml) creates with its labels and the
 # Harbor Secrets. A new component needs its folder and an entry there.
 #
-# Every controllers Kustomization is Ready before any configs Kustomization
-# starts, so configs can use any component's CRDs.
+# Nothing waits for this ResourceSet as a whole: each <component>-configs waits
+# for the controllers it names (configs.yaml, ADR 0006).
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSet
 metadata:

@@ -9,12 +9,13 @@ import unittest
 
 import yaml
 
-from cacertfixtures import DOD_1, DOD_2, INTERNAL, LEAF, configmap, expiring
+from cacertfixtures import DOD_1, DOD_2, INTERNAL, LEAF, expiring, trusted_ca
 
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(SCRIPTS, "update-dodca")
-DOD_CA = "apps/trust-manager/configs/dodca.yaml"
-INTERNAL_CA = "apps/trust-manager/configs/internalca.yaml"
+TRUSTED_CA = "shared/resourcesets/trustedca.yaml"
+DOD_MARKER = "# == DoD CAs ==\n"
+INTERNAL_MARKER = "# == Internal CA ==\n"
 
 
 def element(tag, *contents):
@@ -45,9 +46,8 @@ class UpdateDodCa(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
-        os.makedirs(os.path.join(self.root, os.path.dirname(DOD_CA)))
-        self.write(DOD_CA, configmap("dod-ca", DOD_1).encode())
-        self.write(INTERNAL_CA, configmap("internal-ca", INTERNAL).encode())
+        os.makedirs(os.path.join(self.root, os.path.dirname(TRUSTED_CA)))
+        self.write(TRUSTED_CA, trusted_ca(DOD_1, INTERNAL).encode())
 
     def write(self, path, data):
         with open(os.path.join(self.root, path), "wb") as f:
@@ -67,20 +67,20 @@ class UpdateDodCa(unittest.TestCase):
         return result.returncode, result.stdout.replace(path, "release.p7b").splitlines()
 
     def written(self):
-        """Return dodca.yaml's certificates as PEM, without the comments."""
-        doc = yaml.safe_load(self.read(DOD_CA))
-        self.assertEqual(doc["metadata"], {"name": "dod-ca", "namespace": "trust-manager"})
-        return "".join(line for line in doc["data"]["ca.crt"].splitlines(keepends=True)
+        """Return the DoD section's certificates as PEM, without the comments."""
+        text = yaml.safe_load(self.read(TRUSTED_CA))["data"]["ca.crt"]
+        section = text.split(DOD_MARKER)[1].split(INTERNAL_MARKER)[0]
+        return "".join(line for line in section.splitlines(keepends=True)
                        if not line.startswith("#"))
 
     def test_der_release_replaces_the_certificates(self):
         code, lines = self.run_script(pkcs7(DOD_2, DOD_1))
 
-        self.assertEqual(lines, [f"Wrote {DOD_CA}: 2 certificates."])
+        self.assertEqual(lines, [f"Wrote the DoD section of {TRUSTED_CA}: 2 certificates."])
         self.assertEqual(code, 0)
         self.assertEqual(self.written(), DOD_2 + DOD_1)
-        self.assertIn(b"    # Test DoD Root CA 2, expires 2126-", self.read(DOD_CA))
-        self.assertIn(b"# Release file: release.p7b\n", self.read(DOD_CA))
+        self.assertIn(b"    # Test DoD Root CA 2, expires 2126-", self.read(TRUSTED_CA))
+        self.assertIn(b"    # Release file: release.p7b\n", self.read(TRUSTED_CA))
 
     def test_pem_release(self):
         pem = (b"-----BEGIN PKCS7-----\n" + base64.encodebytes(pkcs7(DOD_2))
@@ -91,12 +91,37 @@ class UpdateDodCa(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.written(), DOD_2)
 
-    def test_internal_ca_is_not_touched(self):
-        before = self.read(INTERNAL_CA)
+    def test_the_rest_of_the_file_is_not_touched(self):
+        before = self.read(TRUSTED_CA).decode()
 
         self.run_script(pkcs7(DOD_2))
 
-        self.assertEqual(self.read(INTERNAL_CA), before)
+        after = self.read(TRUSTED_CA).decode()
+        self.assertEqual(after.split(DOD_MARKER)[0], before.split(DOD_MARKER)[0])
+        self.assertEqual(after.split(INTERNAL_MARKER)[1], before.split(INTERNAL_MARKER)[1])
+
+    def test_running_twice_changes_nothing(self):
+        self.run_script(pkcs7(DOD_2))
+        once = self.read(TRUSTED_CA)
+
+        self.run_script(pkcs7(DOD_2))
+
+        self.assertEqual(self.read(TRUSTED_CA), once)
+
+    def test_file_without_a_section_stops_the_run(self):
+        self.write(TRUSTED_CA, trusted_ca(DOD_1, INTERNAL).replace(INTERNAL_MARKER, "#\n").encode())
+
+        self.assert_writes_nothing(
+            pkcs7(DOD_2), f'{TRUSTED_CA}: needs the lines "# == DoD CAs ==" and '
+            '"# == Internal CA ==", once each and in that order')
+
+    def test_missing_file_stops_the_run(self):
+        os.remove(os.path.join(self.root, TRUSTED_CA))
+
+        code, lines = self.run_script(pkcs7(DOD_2))
+
+        self.assertEqual(lines, [f"Cannot read {TRUSTED_CA}: No such file or directory"])
+        self.assertEqual(code, 1)
 
     def test_result_passes_validate_certificates(self):
         self.run_script(pkcs7(DOD_1, expiring(DOD_2, 13)))
@@ -121,11 +146,11 @@ class UpdateDodCa(unittest.TestCase):
         self.assertEqual(self.written(), DOD_2)
 
     def assert_writes_nothing(self, release, *expected):
-        before = self.read(DOD_CA)
+        before = self.read(TRUSTED_CA)
         code, lines = self.run_script(release)
         self.assertEqual(lines, list(expected))
         self.assertEqual(code, 1)
-        self.assertEqual(self.read(DOD_CA), before)
+        self.assertEqual(self.read(TRUSTED_CA), before)
 
     def test_certificate_that_is_not_a_ca_stops_the_run(self):
         self.assert_writes_nothing(pkcs7(DOD_2, LEAF),

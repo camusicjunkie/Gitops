@@ -30,7 +30,7 @@ components:
         # One or more domain controllers, separated by spaces.
         connectionUrl: ["ldap://dc01.example.internal:389 ldap://dc02.example.internal:389"]
         # StartTLS on 389, checked against the CAs in ConfigMap trusted-ca
-        # (apps/trust-manager/configs/).
+        # (shared/resourcesets/trustedca.yaml).
         startTls: ["true"]
         useTruststoreSpi: ["always"]
         authType: ["simple"]

@@ -9,7 +9,7 @@ This architecture combines the failure isolation and per-app granularity of [one
 ## Multi-Environment & Blue/Green Architecture
 
 1. **One directory per environment, not per cluster**: Blue and green clusters (and separate air-gapped networks) share identical manifests under `clusters/staging`, `clusters/production`, and `apps/`.
-2. **Runtime facts are injected at bootstrap, never committed**: Network domain, cluster name, registry host, and color (`blue`/`green`) are written into `flux-runtime-info` by OpenTofu at bootstrap.
+2. **Runtime facts are injected at bootstrap, never committed**: Network domain, cluster name, and registry host are written into `flux-runtime-info` by OpenTofu at bootstrap.
 3. **OpenTofu bootstraps once; Flux owns everything after**: OpenTofu installs the Flux Operator, secrets, `flux-runtime-info`, and `FluxInstance`, then hands off.
 4. **DNS decides which color is live**: Both blue and green clusters serve the same public hostnames (`<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`). External DNS (e.g., Infoblox) switches live traffic between gateway IPs.
 
@@ -20,7 +20,15 @@ This architecture combines the failure isolation and per-app granularity of [one
 
 ### Cluster Naming Convention
 
-Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta-staging-green` or `netb-production-blue`), matching the CAPI `Cluster` object name in the vSphere Namespace. OpenTofu splits the name to select `clusters/<env>/flux-system/fluxinstance.yaml` and populate `CLUSTER_ENV` and `CLUSTER_COLOR`.
+A cluster's name is its CAPI `Cluster` object's in the vSphere Namespace. You give it to the pipeline as `CLUSTER`, and it is never committed. Any prefix will do; the end of the name selects `clusters/<env>/` and sets `CLUSTER_ENV`:
+
+| Name ends in | Example | `<env>` |
+| :--- | :--- | :--- |
+| `stg-blue`, `stg-green` | `example-stg-blue` | `staging` |
+| `prd-blue`, `prd-green` | `example-prd-blue` | `production` |
+| `mgmt` | `example-mgmt` | `management` |
+
+The management cluster has no color: it is upgraded in place, never replaced (see [Devcontainer Pods](#management-cluster-devcontainer-pods)).
 
 ---
 
@@ -46,7 +54,7 @@ Every VKS workload cluster follows `<network>-<env>-<color>` (for example, `neta
 
 Manifests compose hostnames as `<app>.${APPS_SUBDOMAIN}.${NETWORK_DOMAIN}`:
 
-1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NAME`, `CLUSTER_ENV`, `CLUSTER_COLOR`, `HARBOR_HOST`, `HARBOR_PROJECT`, `GIT_REPO_URL`, and `STORAGE_CLASS`. The bootstrap also renders `STORAGE_CLASS` into the `FluxInstance` (`spec.storage.class`, source-controller's volume), and every app PVC names it: `standard` on the kind lab, `workloadsgeneric` on VKS (`TF_VAR_storage_class` in `.gitlab-ci.yml`). kind's `standard` is a `WaitForFirstConsumer` class, so there a PVC no Pod mounts stays `Pending` and fails its Kustomization's health check (VKS's `workloadsgeneric` binds `Immediate`): mount every app PVC from a Pod that always runs, as a StatefulSet's `volumeClaimTemplates` do.
+1. **OpenTofu creates `flux-runtime-info`** in `flux-system` with `NETWORK_DOMAIN`, `CLUSTER_NETWORK`, `CLUSTER_NAME`, `CLUSTER_ENV`, `HARBOR_HOST`, `HARBOR_PROJECT`, `GIT_REPO_URL`, and `STORAGE_CLASS`. The bootstrap also renders `STORAGE_CLASS` into the `FluxInstance` (`spec.storage.class`, source-controller's volume), and every app PVC names it: `standard` on the kind lab, `workloadsgeneric` on VKS (`TF_VAR_storage_class` in `.gitlab-ci.yml`). kind's `standard` is a `WaitForFirstConsumer` class, so there a PVC no Pod mounts stays `Pending` and fails its Kustomization's health check (VKS's `workloadsgeneric` binds `Immediate`): mount every app PVC from a Pod that always runs, as a StatefulSet's `volumeClaimTemplates` do.
 2. **`FluxInstance` passes `flux-runtime-info`** to the top-level `flux-system` `Kustomization`.
 3. **Git provides `cluster-settings`** (`clusters/<env>/settings.yaml`) with `APPS_SUBDOMAIN`, `CLUSTER_ISSUER`, `MTLS_MODE`, and `KYVERNO_VALIDATION_ACTION`.
 4. **Child `ResourceSet` Kustomizations** (`apps.yaml`, `controllers.yaml`, `configs.yaml`) reference both `cluster-settings` and `flux-runtime-info` in `postBuild.substituteFrom`.
@@ -257,20 +265,21 @@ With **GitLab's Harbor integration** enabled (providing `HARBOR_HOST`, `HARBOR_P
 | `INTERNAL_CA_BUNDLE` | project (File) | Internal CA bundle for `smoke-test` HTTPS checks |
 | `SMOKE_APPS` | project | Space-separated app hostnames to probe (e.g. `headlamp keycloak`) |
 | `TF_VAR_network_domain` | group | Network DNS suffix (set per GitLab instance, never committed) |
+| `TF_VAR_network` | group | This network's name, `connected` or `disconnected`, stored as `CLUSTER_NETWORK` |
 | `TF_VAR_gitlab_deploy_token_username` | project (Masked, protected) | Flux Git Deploy Token username (`read_repository` only) |
 | `TF_VAR_gitlab_deploy_token` | project (Masked, protected) | Flux Git Deploy Token (`read_repository` only) |
-| `TF_VAR_image_automation_git_token_username` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token username for image automation (management clusters only) |
-| `TF_VAR_image_automation_git_token` | project, `*-management-*` (Masked, protected) | GitLab Project Access Token (`write_repository` scope), stored as `image-automation-push` on management clusters only |
+| `TF_VAR_image_automation_git_token_username` | project, `*mgmt` (Masked, protected) | GitLab Project Access Token username for image automation (management clusters only) |
+| `TF_VAR_image_automation_git_token` | project, `*mgmt` (Masked, protected) | GitLab Project Access Token (`write_repository` scope), stored as `image-automation-push` on management clusters only |
 | `TF_VAR_harbor_ca` | project | PEM CA of Harbor's certificate, stored as `harbor-ca` (`ca.crt`) in `flux-system`. Required on every cluster: every ImageRepository and OCIRepository trusts Harbor through it |
 | `TF_VAR_devcontainer_repo_url` | group | Devcontainer repository URL on this GitLab, stored as `DEVCONTAINER_REPO_URL` (management clusters only) |
-| `TF_VAR_devcontainer_deploy_token_username` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token username (management clusters only) |
-| `TF_VAR_devcontainer_deploy_token` | project, `*-management-*` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token, stored as `devcontainer-git` (management clusters only) |
-| `TF_VAR_devcontainer_push_token_username` | project, `*-management-*` (Masked, protected) | Devcontainer image automation push token username (management clusters only) |
-| `TF_VAR_devcontainer_push_token` | project, `*-management-*` (Masked, protected) | GitLab Project/Group Access Token (`write_repository` scope) for devcontainer image automation, stored as `devcontainer-git-push` (management clusters only) |
-| `TF_VAR_devcontainer_site_env` | project, `*-management-*` | Map of the Devcontainer Pods' Site Config `site.env` values (`KLOGIN_SERVERS`, `KLOGIN_NAMESPACES`, `KLOGIN_CLUSTERS`, `KLOGIN_INSECURE`, `AI_GATEWAY_URL`), e.g. `{KLOGIN_SERVERS="sup1.example"}`; values are written single-quoted, since login shells source `site.env`; stored base64 as `DEVCONTAINER_SITE_ENV_B64` (management clusters only) |
-| `TF_VAR_devcontainer_site_ca` | project, `*-management-*` | PEM CAs the Devcontainer Pods trust (Site Config `site-ca.crt`); empty uses `TF_VAR_harbor_ca`; stored base64 as `DEVCONTAINER_SITE_CA_B64` (management clusters only) |
-| `TF_VAR_devcontainer_gateway_address` | project, `*-management-*` | IP to pin on the Devcontainer Pods' shared Gateway (`DEVCONTAINER_GATEWAY_ADDRESS`); give it a DNS name in Infoblox. Empty: the Roster's default `none`, and the load balancer picks one (management clusters only) |
-| `TF_VAR_devcontainer_pod_cidr` | project, `*-management-*` | The management cluster's Pod CIDR, kept out of the Devcontainer Pods' egress (`DEVCONTAINER_POD_CIDR`). Default `192.168.0.0/16`, VKS's default (management clusters only) |
+| `TF_VAR_devcontainer_deploy_token_username` | project, `*mgmt` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token username (management clusters only) |
+| `TF_VAR_devcontainer_deploy_token` | project, `*mgmt` (Masked, protected) | Devcontainer repository `read_repository` Deploy Token, stored as `devcontainer-git` (management clusters only) |
+| `TF_VAR_devcontainer_push_token_username` | project, `*mgmt` (Masked, protected) | Devcontainer image automation push token username (management clusters only) |
+| `TF_VAR_devcontainer_push_token` | project, `*mgmt` (Masked, protected) | GitLab Project/Group Access Token (`write_repository` scope) for devcontainer image automation, stored as `devcontainer-git-push` (management clusters only) |
+| `TF_VAR_devcontainer_site_env` | project, `*mgmt` | Map of the Devcontainer Pods' Site Config `site.env` values (`KLOGIN_SERVERS`, `KLOGIN_NAMESPACES`, `KLOGIN_CLUSTERS`, `KLOGIN_INSECURE`, `AI_GATEWAY_URL`), e.g. `{KLOGIN_SERVERS="sup1.example"}`; values are written single-quoted, since login shells source `site.env`; stored base64 as `DEVCONTAINER_SITE_ENV_B64` (management clusters only) |
+| `TF_VAR_devcontainer_site_ca` | project, `*mgmt` | PEM CAs the Devcontainer Pods trust (Site Config `site-ca.crt`); empty uses `TF_VAR_harbor_ca`; stored base64 as `DEVCONTAINER_SITE_CA_B64` (management clusters only) |
+| `TF_VAR_devcontainer_gateway_address` | project, `*mgmt` | IP to pin on the Devcontainer Pods' shared Gateway (`DEVCONTAINER_GATEWAY_ADDRESS`); give it a DNS name in Infoblox. Empty: the Roster's default `none`, and the load balancer picks one (management clusters only) |
+| `TF_VAR_devcontainer_pod_cidr` | project, `*mgmt` | The management cluster's Pod CIDR, kept out of the Devcontainer Pods' egress (`DEVCONTAINER_POD_CIDR`). Default `192.168.0.0/16`, VKS's default (management clusters only) |
 | `TF_VAR_sops_age_key` | project (Masked, protected) | Private `age` key stored as `sops-age` in `flux-system` for SOPS decryption |
 
 ### Secrets Management (SOPS + `age`)
@@ -338,7 +347,7 @@ Certificates of the old CA stay in use until each one is reissued, so the intern
 
 ### Management Cluster (`ImageUpdateAutomation`)
 
-1. Every cluster's `TF_VAR_gitlab_deploy_token` is a Deploy Token with **`read_repository`** scope only. When bootstrapping a management cluster (`CLUSTER=<network>-management-<color>`), also supply `TF_VAR_image_automation_git_token` (and its username) as a **GitLab Project Access Token** (or Group Access Token) with **`write_repository`** scope (GitLab Deploy Tokens only support `read_repository`). Scope those CI variables to `*-management-*`—OpenTofu also guards injection with `local.cluster_env == "management"`, storing it as `image-automation-push` solely for `ImageUpdateAutomation`. Without it, automation cannot push.
+1. Every cluster's `TF_VAR_gitlab_deploy_token` is a Deploy Token with **`read_repository`** scope only. When bootstrapping a management cluster (`CLUSTER=<prefix>-mgmt`), also supply `TF_VAR_image_automation_git_token` (and its username) as a **GitLab Project Access Token** (or Group Access Token) with **`write_repository`** scope (GitLab Deploy Tokens only support `read_repository`). Scope those CI variables to `*mgmt`—OpenTofu also guards injection with `local.cluster_env == "management"`, storing it as `image-automation-push` solely for `ImageUpdateAutomation`. Without it, automation cannot push.
 2. As `mirror.sh` + Charon land new chart or image tags in Harbor, the ImagePolicies that `clusters/management/resourcesets/imageautomation.yaml` generates from the Mirror inventory pick the newest tag in each entry's range, and the ImageUpdateAutomations in `clusters/management/imageautomation/updates/` commit pinned `tag:` updates to the **`image-updates`** branch—review and merge the MR to promote them to `staging` and `production`.
 3. Every ImageRepository on the management cluster sets `certSecretRef: harbor-ca`: Flux's controllers run in Pods and do not see the nodes' trust of Harbor (a Supervisor service's certificate). Supply `TF_VAR_harbor_ca`.
 
@@ -353,7 +362,7 @@ The admins' Devcontainer Pods (the `k8scontainer` repository) run on the managem
 
 Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management cluster (`TF_VAR_harbor_ca` is required on every cluster). Because GitLab Deploy Tokens only support `read_repository`, a GitLab group deploy token can serve as both read tokens (`gitlab_deploy_token` and `devcontainer_deploy_token`), while `TF_VAR_devcontainer_push_token` requires a Project or Group Access Token with `write_repository`.
 
-**Not blue/green.** The management cluster holds every admin's State Directory on cluster-local volumes, so it is upgraded in place (VKS rolling node upgrades), not replaced by a new color: the vSphere CSI volumes stay, and each Devcontainer Pod moves to another node, dropping its admin's live session. Announce those windows. Its name still carries a color (`<network>-management-<color>`), because bootstrap requires one. Blue/green here would mean moving the admins' volumes at each cutover and running two image automations against one repository.
+**Not blue/green.** The management cluster holds every admin's State Directory on cluster-local volumes, so it is upgraded in place (VKS rolling node upgrades), not replaced by a new color: the vSphere CSI volumes stay, and each Devcontainer Pod moves to another node, dropping its admin's live session. Announce those windows. So its name has no color (`<prefix>-mgmt`). Blue/green here would mean moving the admins' volumes at each cutover and running two image automations against one repository.
 
 **Outside this repository.** These settings live in other systems, so no check here sees them:
 
@@ -365,7 +374,7 @@ Supply the `TF_VAR_devcontainer_*` variables when bootstrapping the management c
 
 ### Blue/Green Cutover & Retirement
 
-1. **Build & Verify**: Trigger the pipeline with `CLUSTER=<network>-<env>-<new-color>`. `smoke-test` verifies every app over HTTPS against the new cluster's gateway IP (`--resolve`) before DNS changes.
+1. **Build & Verify**: Trigger the pipeline with `CLUSTER=<prefix>-<stg or prd>-<new-color>`. `smoke-test` verifies every app over HTTPS against the new cluster's gateway IP (`--resolve`) before DNS changes.
 2. **Cut Over / Roll Back**: Repoint the wildcard DNS record (`*.<apps-subdomain>.<network-domain>`) to the new cluster's gateway IP (or back to the old IP to roll back).
 3. **Re-add the Admins**: Once each admin has signed in on the new color, add them again to `flux-admins` and `headlamp-admins` by hand in the Keycloak admin console (realm `midworld`). Until then they have no access to the Flux UI and Headlamp.
 4. **Retire Old Color**: Delete the old CAPI `Cluster` manifest from your management repo, then delete its state under **Operate → Terraform states** in GitLab.

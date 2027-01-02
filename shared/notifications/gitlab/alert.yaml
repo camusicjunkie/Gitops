@@ -8,10 +8,9 @@ spec:
     name: gitlab
   eventSeverity: info
   eventMetadata:
-    summary: "${CLUSTER_NAME} (${CLUSTER_ENV}/${CLUSTER_COLOR})"
+    summary: "${CLUSTER_NAME} (${CLUSTER_ENV})"
     cluster: "${CLUSTER_NAME}"
     env: "${CLUSTER_ENV}"
-    color: "${CLUSTER_COLOR}"
   eventSources:
     - kind: GitRepository
       name: "*"

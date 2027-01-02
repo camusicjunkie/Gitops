@@ -7,4 +7,4 @@
 # A component whose controllers/ must wait too lists those components under
 # controllersDependsOn, in the same form. It is for Pods that must not start before the
 # mesh, not for CRDs. A component listed there cannot have such a list itself (ADR 0006).
-dependsOn: []
+configsDependsOn: []

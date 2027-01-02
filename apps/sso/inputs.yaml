@@ -5,7 +5,7 @@ controllersDependsOn:
   # for minutes while it reports healthy.
   - name: istio-system
 # Components whose controllers must be Ready before configs/ is applied.
-dependsOn:
+configsDependsOn:
   # HTTPRoute, AuthorizationPolicy
   - name: istio-system
   # Cluster (the Keycloak database)

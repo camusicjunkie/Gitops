@@ -8,9 +8,9 @@ component whose entry labels it istio.io/dataplane-mode: ambient ships its two
 namespace defaults, configs/authorizationpolicies/allownothing.yaml and
 samenamespace.yaml, since the namespaces ResourceSet runs before Istio's CRDs exist.
 A component's HelmReleases and Flux sources are in controllers/, never in configs/.
-apps/<component>/inputs.yaml, where there is one, holds only dependsOn, a list of
+apps/<component>/inputs.yaml, where there is one, holds only configsDependsOn, a list of
 "name: <other component>" entries, and optionally controllersDependsOn, another one, and
-apps/inputs.yaml, the default, only an empty dependsOn. A component in a controllersDependsOn
+apps/inputs.yaml, the default, only an empty configsDependsOn. A component in a controllersDependsOn
 has none itself, so controllers/ folders cannot wait for each other in a loop (ADR 0006).
 No file under apps/ holds a Namespace: the namespaces ResourceSet writes them all.
 Every PersistentVolumeClaim and CNPG Cluster outside bootstrap/ and docs/ (repo.SKIP_DIRS)
@@ -29,7 +29,7 @@ NAMESPACES = "shared/resourcesets/namespaces.yaml"
 DEFAULTS = ("allownothing.yaml", "samenamespace.yaml")
 PRUNE = "kustomize.toolkit.fluxcd.io/prune"
 INPUTS = "inputs.yaml"
-LISTS = ("dependsOn", "controllersDependsOn")
+LISTS = ("configsDependsOn", "controllersDependsOn")
 
 
 def holds_data(doc):
@@ -60,16 +60,16 @@ def entries(root):
 def links(root, path):
     """Return the component names each list of an inputs.yaml holds, by key, or None after
     printing why the file is wrong. configs.yaml fails for every component on an input without
-    a dependsOn list."""
+    a configsDependsOn list."""
     docs = repo.load_all(root, path)
     if docs is None:
         return None
     doc = docs[0] if len(docs) == 1 else None
-    if (not isinstance(doc, dict) or "dependsOn" not in doc or set(doc) - set(LISTS)
+    if (not isinstance(doc, dict) or "configsDependsOn" not in doc or set(doc) - set(LISTS)
             or not all(isinstance(entries, list) and all(
                 isinstance(entry, dict) and set(entry) == {"name"} and isinstance(entry["name"], str)
                 for entry in entries) for entries in doc.values())):
-        print(f'Not only a dependsOn list of "name: <component>" entries, '
+        print(f'Not only a configsDependsOn list of "name: <component>" entries, '
               f'with or without a controllersDependsOn one: {path}')
         return None
     return {key: [entry["name"] for entry in doc[key]] for key in LISTS if key in doc}

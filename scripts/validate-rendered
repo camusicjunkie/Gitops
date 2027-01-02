@@ -16,7 +16,7 @@
 # commonMetadata labels, and each generator's pathPattern (e.g. @repo/apps/{app}/app)
 # gives one input per matching repo folder, with the fields the provider exports: id,
 # name, namespace, revision, the labels, the pattern's variable ({app}), and the keys of
-# the file the artifact's inputsFrom names, such as dependsOn from inputs.yaml.
+# the file the artifact's inputsFrom names, such as configsDependsOn from inputs.yaml.
 #
 # Then each Flux Kustomization on an ExternalArtifact, such as those the apps and
 # component ResourceSets generate for apps/<app>/app, controllers and configs: the

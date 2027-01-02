@@ -1,6 +1,6 @@
 # Secrets and settings for a connected and a disconnected network
 
-Date: 2027-01-01. This compares ways to run one Flux repo on two networks, where the repo is carried one way from the connected network to the disconnected one, and SOPS with GitLab CI/CD variables as the place for secrets. "Inference" marks our reasoning, not something a source says. Nothing here is a compliance decision, and the two-repo layout has not been run on a cluster.
+Date: 2027-01-01, post-quantum steps added 2027-01-02. This compares ways to run one Flux repo on two networks, where the repo is carried one way from the connected network to the disconnected one, and SOPS with GitLab CI/CD variables as the place for secrets. "Inference" marks our reasoning, not something a source says. Nothing here is a compliance decision, and the two-repo layout has not been run on a cluster.
 
 ## Short answer
 
@@ -53,6 +53,26 @@ Flux decrypts SOPS files itself, with no extra controller, and age needs no serv
 - **Prefer post-quantum age keys** (`age1pq1...`, age 1.3.0 or later). age says files recorded under an [`age1...` key][age-readme] should be assumed readable in the future. SOPS 3.13.3 and kustomize-controller 1.10.3 handled the new type (tested).
 - **Keep the key and the ciphertext under separate accounts**, as [Flux advises][co-locate].
 - **Do not describe age as FIPS-validated.** We found no validation for it. Ask whoever approves cryptography on the network.
+
+### Moving to post-quantum keys
+
+On 2027-01-02 every SOPS file in this repo is encrypted to one `age1...` (X25519) key, and the GitHub repo is public. The private key is not in it, but a large enough quantum computer could compute it from the public key in `.sops.yaml`. None exists today. The values in GitHub are for testing, so old copies of them do not matter. Real values are the concern, and [re-encrypting does not protect copies already taken][pq-warning].
+
+**A new network repo** starts with an `age1pq1...` key created on that network and new values. It never holds an `age1...` key or a value from the GitHub repo, so nothing needs migrating.
+
+**An existing repo** moves in this order, from [DevOps Daily's tested runbook][pq-runbook]:
+
+1. Have SOPS 3.12.1 or later everywhere that reads the files. Flux 2.10 embeds 3.13.3.
+2. Create a key with `age-keygen -o pq.txt` (age 1.4.0 or later; 1.3 needs `-pq`).
+3. Add its `age1pq1...` recipient to `.sops.yaml` beside the old one, and run `sops updatekeys` on every file.
+4. Give Flux the new private key, and check that everything still decrypts.
+5. Remove the old recipient, and run `sops updatekeys` again.
+6. Run `sops rotate -i` on every file. Until then, old commits still hold the current data key, encrypted to the old recipient.
+7. Replace every real value that must stay secret for years. The internal CA key comes first: it is valid for 10 years.
+
+Keep the old private key offline until everything reads the new one, so that `git revert` is a working rollback. SOPS gives no warning about `age1...` keys and accepts both types on one file, which is then only as strong as the older key.
+
+In step 4, do not put both keys on two lines of `TF_VAR_sops_age_key`, since [GitLab cannot mask a value with more than one line][masking].
 
 ## Layouts
 
@@ -136,7 +156,7 @@ Moving is cheap if apps refer only to Secret names: each SOPS file is replaced b
 ## Tested and not tested
 
 - **Tested outside a cluster**, with SOPS 3.13.3 and kustomize-controller 1.10.3's own decryption code: a key per folder, a file without a matching key, post-quantum keys, and removing a key. Without a `decryption` block there is no error, and the ciphertext becomes the value.
-- **Not tested:** the second GitRepository, its URL from the built-in variables and its ordering, copying every Secret from it, `copyFrom` with a missing source, moving live Secrets without pruning them, the transfer itself, and OpenBao or ESO.
+- **Not tested:** moving a running cluster from an `age1...` key to an `age1pq1...` one, the second GitRepository, its URL from the built-in variables and its ordering, copying every Secret from it, `copyFrom` with a missing source, moving live Secrets without pruning them, the transfer itself, and OpenBao or ESO.
 
 [sops-guide]: https://fluxcd.io/flux/guides/mozilla-sops/
 [secrets-mgmt]: https://fluxcd.io/flux/security/secrets-management/
@@ -153,6 +173,8 @@ Moving is cheap if apps refer only to Secret names: each SOPS file is replaced b
 [deploy-tokens]: https://docs.gitlab.com/user/project/deploy_tokens/
 [masking]: https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable
 [sops-keys]: https://getsops.io/docs/usage/key-management/
+[pq-warning]: https://age-encryption.org/pq-warning
+[pq-runbook]: https://devops-daily.com/posts/age-1-4-post-quantum-sops-secrets
 [age-readme]: https://github.com/FiloSottile/age/blob/v1.4.0/README.md
 [bigbang-first]: https://github.com/DoD-Platform-One/bigbang/blob/master/docs/getting-started/first-deployment.md
 [bigbang-airgap]: https://github.com/DoD-Platform-One/bigbang/blob/master/docs/installation/environments/airgap.md

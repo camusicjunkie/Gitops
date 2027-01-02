@@ -1,10 +1,20 @@
 variable "cluster_name" {
   type        = string
-  description = "CAPI Cluster name: <network>-<env>-<color>"
+  description = "CAPI Cluster name: <env>-<color>, the same on every network"
 
   validation {
-    condition     = can(regex("^[a-z0-9]+-(staging|production|management)-(blue|green)$", var.cluster_name))
-    error_message = "Use <network>-<env>-<color>, e.g. neta-staging-green."
+    condition     = can(regex("^(staging|production|management)-(blue|green)$", var.cluster_name))
+    error_message = "Use <env>-<color>, e.g. staging-green."
+  }
+}
+
+variable "network" {
+  type        = string
+  description = "Name of the network, connected or disconnected, as CLUSTER_NETWORK in flux-runtime-info. Cluster names are the same on every network, so this tells them apart. Set per GitLab instance."
+
+  validation {
+    condition     = contains(["connected", "disconnected"], var.network)
+    error_message = "network must be connected or disconnected."
   }
 }
 

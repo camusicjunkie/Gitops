@@ -12,7 +12,8 @@ override_module {
 }
 
 variables {
-  cluster_name                 = "neta-staging-green"
+  cluster_name                 = "staging-green"
+  network                      = "connected"
   kubeconfig_path              = "/nonexistent/kubeconfig"
   network_domain               = "corp.example.test"
   harbor_host                  = "harbor.example.test"
@@ -93,7 +94,7 @@ run "management_cluster_gets_every_secret_it_has_a_token_for" {
   command = plan
 
   variables {
-    cluster_name                        = "neta-management-blue"
+    cluster_name                        = "management-blue"
     image_automation_git_token_username = "push-user"
     image_automation_git_token          = "push-token"
     devcontainer_deploy_token_username  = "devc-user"
@@ -122,7 +123,7 @@ run "management_cluster_skips_secrets_without_a_token" {
   command = plan
 
   variables {
-    cluster_name = "neta-management-blue"
+    cluster_name = "management-blue"
   }
 
   assert {
@@ -135,7 +136,7 @@ run "values_with_quotes_colons_and_newlines_round_trip" {
   command = plan
 
   variables {
-    cluster_name                        = "neta-management-blue"
+    cluster_name                        = "management-blue"
     gitlab_deploy_token_username        = "o'brien: \"deploy\""
     gitlab_deploy_token                 = "it's: a token\n  with # a second line\n"
     image_automation_git_token_username = "- push: 'user'"
@@ -156,4 +157,24 @@ run "values_with_quotes_colons_and_newlines_round_trip" {
     condition     = jsondecode({ for d in [for s in split("\n---\n", nonsensitive(local.managed_secrets_yaml)) : yamldecode(s) if trimspace(s) != ""] : d.metadata.name => d }["harbor-pull"].stringData[".dockerconfigjson"]).auths["harbor.example.test"].password == "tok: 'en'\""
     error_message = "The Harbor robot token must reach harbor-pull unchanged."
   }
+}
+
+run "network_in_the_cluster_name_is_refused" {
+  command = plan
+
+  variables {
+    cluster_name = "neta-staging-green"
+  }
+
+  expect_failures = [var.cluster_name]
+}
+
+run "unknown_network_is_refused" {
+  command = plan
+
+  variables {
+    network = "neta"
+  }
+
+  expect_failures = [var.network]
 }

@@ -18,7 +18,10 @@
 # It also copies what every namespace needs from flux-system: harbor-ca
 # (OCIRepository certSecretRef), harbor-pull (OCIRepository secretRef, Pod
 # imagePullSecrets) and the trusted-ca ConfigMap (trustedca.yaml), which a Pod
-# mounts to trust the DoD and internal CAs. fluxcd.controlplane.io/copyFrom
+# mounts to trust the DoD and internal CAs. A component entry can also have a secrets
+# list, of name and type: each is a Secret in flux-system that only this namespace gets
+# a copy of. It must exist there first: a missing one stops this ResourceSet.
+# No entry uses it yet. fluxcd.controlplane.io/copyFrom
 # only works on objects a ResourceSet applies. component-controllers waits for
 # this ResourceSet, so the copies exist before any source or Pod needs them
 # (ADR 0006). prune: disabled keeps a namespace and its data when its entry or
@@ -66,7 +69,7 @@ spec:
     - kind: ResourceSetInputProvider
       name: apps
   # An input from the apps provider has app (the folder name) and no labels;
-  # a listed component has name and labels.
+  # a listed component has name and labels, and may have secrets.
   resourcesTemplate: |
     << $name := "" ->>
     << $labels := dict ->>
@@ -114,3 +117,16 @@ spec:
       namespace: << $name >>
       annotations:
         fluxcd.controlplane.io/copyFrom: flux-system/trusted-ca
+    << if hasKey inputs "secrets" ->>
+    << range inputs.secrets ->>
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: << .name >>
+      namespace: << $name >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: flux-system/<< .name >>
+    type: << .type >>
+    << end ->>
+    << end ->>

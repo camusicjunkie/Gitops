@@ -15,10 +15,10 @@ terraform {
 }
 
 locals {
-  # <network>-<env>-<color> -> ["<network>", "<env>", "<color>"]
+  # <env>-<color> -> ["<env>", "<color>"]
   cluster_parts = split("-", var.cluster_name)
-  cluster_env   = local.cluster_parts[1]
-  cluster_color = local.cluster_parts[2]
+  cluster_env   = local.cluster_parts[0]
+  cluster_color = local.cluster_parts[1]
 
   # The release bootstrap/mirror/mirror.sh mirrors, unless the variable pins one.
   flux_operator_version = coalesce(var.flux_operator_version, trimspace(file("${path.root}/../fluxoperatorversion")))
@@ -172,14 +172,15 @@ module "flux_operator_bootstrap" {
       }
       data = merge(
         {
-          NETWORK_DOMAIN = var.network_domain
-          CLUSTER_NAME   = var.cluster_name
-          CLUSTER_ENV    = local.cluster_env
-          CLUSTER_COLOR  = local.cluster_color
-          HARBOR_HOST    = var.harbor_host
-          HARBOR_PROJECT = var.harbor_project
-          GIT_REPO_URL   = var.git_repo_url
-          STORAGE_CLASS  = var.storage_class
+          NETWORK_DOMAIN  = var.network_domain
+          CLUSTER_NETWORK = var.network
+          CLUSTER_NAME    = var.cluster_name
+          CLUSTER_ENV     = local.cluster_env
+          CLUSTER_COLOR   = local.cluster_color
+          HARBOR_HOST     = var.harbor_host
+          HARBOR_PROJECT  = var.harbor_project
+          GIT_REPO_URL    = var.git_repo_url
+          STORAGE_CLASS   = var.storage_class
         },
         local.is_management ? {
           DEVCONTAINER_REPO_URL = var.devcontainer_repo_url

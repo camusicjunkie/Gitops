@@ -15,10 +15,13 @@ terraform {
 }
 
 locals {
-  # <env>-<color> -> ["<env>", "<color>"]
-  cluster_parts = split("-", var.cluster_name)
-  cluster_env   = local.cluster_parts[0]
-  cluster_color = local.cluster_parts[1]
+  # The end of the name says which folder in clusters/ the cluster follows:
+  # <prefix>-stg-<color>, <prefix>-prd-<color> or <prefix>-mgmt.
+  cluster_env = {
+    stg  = "staging"
+    prd  = "production"
+    mgmt = "management"
+  }[regex("(?:^|-)(stg|prd|mgmt)(?:-(?:blue|green))?$", var.cluster_name)[0]]
 
   # The release bootstrap/mirror/mirror.sh mirrors, unless the variable pins one.
   flux_operator_version = coalesce(var.flux_operator_version, trimspace(file("${path.root}/../fluxoperatorversion")))
@@ -176,7 +179,6 @@ module "flux_operator_bootstrap" {
           CLUSTER_NETWORK = var.network
           CLUSTER_NAME    = var.cluster_name
           CLUSTER_ENV     = local.cluster_env
-          CLUSTER_COLOR   = local.cluster_color
           HARBOR_HOST     = var.harbor_host
           HARBOR_PROJECT  = var.harbor_project
           GIT_REPO_URL    = var.git_repo_url

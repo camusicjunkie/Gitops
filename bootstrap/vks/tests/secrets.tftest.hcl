@@ -12,7 +12,7 @@ override_module {
 }
 
 variables {
-  cluster_name                 = "staging-green"
+  cluster_name                 = "example-stg-green"
   network                      = "connected"
   kubeconfig_path              = "/nonexistent/kubeconfig"
   network_domain               = "corp.example.test"
@@ -94,7 +94,7 @@ run "management_cluster_gets_every_secret_it_has_a_token_for" {
   command = plan
 
   variables {
-    cluster_name                        = "management-blue"
+    cluster_name                        = "example-mgmt"
     image_automation_git_token_username = "push-user"
     image_automation_git_token          = "push-token"
     devcontainer_deploy_token_username  = "devc-user"
@@ -123,7 +123,7 @@ run "management_cluster_skips_secrets_without_a_token" {
   command = plan
 
   variables {
-    cluster_name = "management-blue"
+    cluster_name = "example-mgmt"
   }
 
   assert {
@@ -136,7 +136,7 @@ run "values_with_quotes_colons_and_newlines_round_trip" {
   command = plan
 
   variables {
-    cluster_name                        = "management-blue"
+    cluster_name                        = "example-mgmt"
     gitlab_deploy_token_username        = "o'brien: \"deploy\""
     gitlab_deploy_token                 = "it's: a token\n  with # a second line\n"
     image_automation_git_token_username = "- push: 'user'"
@@ -159,11 +159,11 @@ run "values_with_quotes_colons_and_newlines_round_trip" {
   }
 }
 
-run "network_in_the_cluster_name_is_refused" {
+run "name_without_a_known_ending_is_refused" {
   command = plan
 
   variables {
-    cluster_name = "neta-staging-green"
+    cluster_name = "example-staging-green"
   }
 
   expect_failures = [var.cluster_name]
@@ -177,4 +177,76 @@ run "unknown_network_is_refused" {
   }
 
   expect_failures = [var.network]
+}
+
+run "stg_follows_staging" {
+  command = plan
+
+  variables {
+    cluster_name = "two-part-stg-blue"
+  }
+
+  assert {
+    condition     = local.cluster_env == "staging"
+    error_message = "two-part-stg-blue must follow clusters/staging."
+  }
+}
+
+run "prd_follows_production" {
+  command = plan
+
+  variables {
+    cluster_name = "example-prd-blue"
+  }
+
+  assert {
+    condition     = local.cluster_env == "production"
+    error_message = "example-prd-blue must follow clusters/production."
+  }
+}
+
+run "mgmt_follows_management" {
+  command = plan
+
+  variables {
+    cluster_name = "example-mgmt"
+  }
+
+  assert {
+    condition     = local.cluster_env == "management"
+    error_message = "example-mgmt must follow clusters/management."
+  }
+}
+
+run "prefix_is_optional_and_does_not_count" {
+  command = plan
+
+  variables {
+    cluster_name = "mgmt-prd-green"
+  }
+
+  assert {
+    condition     = local.cluster_env == "production"
+    error_message = "mgmt-prd-green must follow clusters/production."
+  }
+}
+
+run "management_with_a_color_is_refused" {
+  command = plan
+
+  variables {
+    cluster_name = "example-mgmt-blue"
+  }
+
+  expect_failures = [var.cluster_name]
+}
+
+run "workload_cluster_without_a_color_is_refused" {
+  command = plan
+
+  variables {
+    cluster_name = "example-prd"
+  }
+
+  expect_failures = [var.cluster_name]
 }

@@ -19,7 +19,7 @@ sequenceDiagram
     participant Sup as vSphere Supervisor
     participant VKS as Target VKS Cluster
 
-    Ops->>CI: Run pipeline (CLUSTER=staging-green)
+    Ops->>CI: Run pipeline (CLUSTER=example-stg-green)
     CI->>Sup: Wait for Cluster Ready
     Sup-->>CI: Return admin kubeconfig
     Note over CI: Inject HARBOR_* + TF_VAR_* secrets

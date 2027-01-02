@@ -12,4 +12,4 @@ rules:
     resources: ["secrets"]
     verbs: ["get", "list"]
     # Optionally restrict to known cluster kubeconfig secrets:
-    # resourceNames: ["staging-blue-kubeconfig", "staging-green-kubeconfig"]
+    # resourceNames: ["<prefix>-stg-blue-kubeconfig", "<prefix>-stg-green-kubeconfig"]

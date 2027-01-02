@@ -30,7 +30,7 @@ spec:
         namespace: << inputs.provider.namespace >>
       spec:
         # Its own controllers, then the list from inputs.yaml.
-        dependsOn: << prepend inputs.dependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
+        dependsOn: << prepend inputs.configsDependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
         interval: 1h
         retryInterval: 2m
         timeout: 10m

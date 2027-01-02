@@ -65,7 +65,7 @@ class ValidateFolders(unittest.TestCase):
         self.root = tmp.name
         # A clean repo: an app, a component and an ambient component with its defaults.
         self.write("shared/resourcesets/namespaces.yaml", NAMESPACES)
-        self.write("apps/inputs.yaml", "dependsOn: []\n")
+        self.write("apps/inputs.yaml", "configsDependsOn: []\n")
         self.write("apps/demo/app/kustomization.yaml", KUSTOMIZATION)
         for name in ("plain", "mesh"):
             self.write(f"apps/{name}/controllers/kustomization.yaml", KUSTOMIZATION)
@@ -157,7 +157,7 @@ class ValidateFolders(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_inputs_naming_another_component_pass(self):
-        self.write("apps/plain/inputs.yaml", "# why\ndependsOn:\n  - name: mesh\n")
+        self.write("apps/plain/inputs.yaml", "# why\nconfigsDependsOn:\n  - name: mesh\n")
 
         code, lines = self.run_script()
 
@@ -166,27 +166,45 @@ class ValidateFolders(unittest.TestCase):
 
     def test_wrong_inputs_fail(self):
         path = "apps/plain/inputs.yaml"
-        shape = f'Not only a dependsOn list of "name: <component>" entries: {path}'
+        shape = f'Not only a configsDependsOn list of "name: <component>" entries, with or without a controllersDependsOn one: {path}'
         for text, expected in (
-                ("dependsOn:\n  - name: msh\n", f"Lists msh, which is not a component: {path}"),
+                ("configsDependsOn:\n  - name: msh\n", f"configsDependsOn lists msh, which is not a component: {path}"),
                 # An app is not a component: it has no controllers Kustomization to wait for.
-                ("dependsOn:\n  - name: demo\n", f"Lists demo, which is not a component: {path}"),
-                ("dependsOn:\n  - name: plain\n",
-                 f"Lists its own component, which configs/ always waits for: {path}"),
-                ("dependsOn:\n  - name: mesh\n  - name: mesh\n", f"Lists mesh twice: {path}"),
-                ("dependsOn: [mesh]\n", shape),
-                ("dependsOn: mesh\n", shape),
+                ("configsDependsOn:\n  - name: demo\n", f"configsDependsOn lists demo, which is not a component: {path}"),
+                ("configsDependsOn:\n  - name: plain\n",
+                 f"configsDependsOn lists its own component: {path}"),
+                ("configsDependsOn:\n  - name: mesh\n  - name: mesh\n", f"configsDependsOn lists mesh twice: {path}"),
+                ("configsDependsOn: [mesh]\n", shape),
+                ("configsDependsOn: mesh\n", shape),
                 ("# nothing\n", shape),
                 ("dependson: []\n", shape),
-                ("dependsOn: []\nother: 1\n", shape)):
+                ("configsDependsOn: []\nother: 1\n", shape),
+                ("controllersDependsOn:\n  - name: mesh\n", shape),
+                ("configsDependsOn: []\ncontrollersDependsOn: [mesh]\n", shape),
+                ("configsDependsOn: []\ncontrollersDependsOn:\n  - name: msh\n",
+                 f"controllersDependsOn lists msh, which is not a component: {path}")):
             with self.subTest(text):
                 self.write(path, text)
                 code, lines = self.run_script()
                 self.assertEqual(lines, [expected])
                 self.assertEqual(code, 1)
 
+    def test_controllers_may_wait_for_controllers_that_do_not(self):
+        wait = "configsDependsOn: []\ncontrollersDependsOn:\n  - name: {}\n"
+        self.write("apps/plain/inputs.yaml", wait.format("mesh"))
+        code, lines = self.run_script()
+        self.assertEqual(lines, [PASS])
+        self.assertEqual(code, 0)
+
+        self.write("apps/mesh/inputs.yaml", wait.format("plain"))
+        code, lines = self.run_script()
+        self.assertEqual(sorted(lines), [
+            "controllersDependsOn lists mesh, which has one itself: apps/plain/inputs.yaml",
+            "controllersDependsOn lists plain, which has one itself: apps/mesh/inputs.yaml"])
+        self.assertEqual(code, 1)
+
     def test_inputs_in_an_app_fail(self):
-        self.write("apps/demo/inputs.yaml", "dependsOn: []\n")
+        self.write("apps/demo/inputs.yaml", "configsDependsOn: []\n")
 
         code, lines = self.run_script()
 
@@ -194,7 +212,7 @@ class ValidateFolders(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_default_inputs_missing_or_not_empty_fail(self):
-        self.write("apps/inputs.yaml", "dependsOn:\n  - name: mesh\n")
+        self.write("apps/inputs.yaml", "configsDependsOn:\n  - name: mesh\n")
         code, lines = self.run_script()
         self.assertEqual(lines, ["The default lists components: apps/inputs.yaml"])
         self.assertEqual(code, 1)

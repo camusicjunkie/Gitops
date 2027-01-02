@@ -171,7 +171,7 @@ These can be combined. Istio fits a wait for all apps, because all apps need it;
 - **Hardened chart.** We deploy a hardened build of the trust-manager chart, but read the upstream chart. Its defaults could differ.
 - **VKS.** Whether it ships snapshot or Prometheus CRDs was not checked.
 - **Charts for possible future apps** were read at a recent commit, not a version we have chosen.
-- **Istio ambient.** What happens to Pods that start before Istio is ready was not checked. It matters for (b).
+- **Istio ambient.** What happens to Pods that start before Istio is ready was not checked here. It matters for (b), and was later tested on a kind cluster: see "The Keycloak operator starts after the mesh" in ADR 0006.
 
 [tm-src]: https://github.com/cert-manager/website/blob/cf4d3cdec4df494b5f5c5c20ed2a528c87db37b9/content/docs/trust/trust-manager/README.md?plain=1#L103-L157
 [tm-comp]: https://github.com/cert-manager/website/blob/cf4d3cdec4df494b5f5c5c20ed2a528c87db37b9/content/docs/trust/trust-manager/README.md?plain=1#L350-L356

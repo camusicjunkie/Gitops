@@ -423,17 +423,17 @@ class ValidateRendered(unittest.TestCase):
           optional: true
 """),
                 ("clusters/demo/resourceset.yaml", "        interval: 1h\n", """\
-        dependsOn: << prepend inputs.dependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
+        dependsOn: << prepend inputs.configsDependsOn (dict "name" inputs.component) | toYaml | nindent 10 >>
         interval: 1h
 """)):
             with open(os.path.join(self.root, path), encoding="utf-8") as f:
                 text = f.read()
             self.assertEqual(text.count(old), 1)
             self.write(path, text.replace(old, new))
-        self.write("apps/inputs.yaml", "# The default.\ndependsOn: []\n")
+        self.write("apps/inputs.yaml", "# The default.\nconfigsDependsOn: []\n")
         self.write("apps/other/controllers/kustomization.yaml", "resources: []\n")
         self.write("apps/other/configs/kustomization.yaml", "resources: []\n")
-        self.write("apps/other/inputs.yaml", "---\n# Why.\ndependsOn:\n  # CRDs\n  - name: demo\n")
+        self.write("apps/other/inputs.yaml", "---\n# Why.\nconfigsDependsOn:\n  # CRDs\n  - name: demo\n")
 
     def test_exported_inputs_come_from_the_folder_or_the_default(self):
         self.write_exported_inputs()

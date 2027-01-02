@@ -25,7 +25,8 @@ If a cluster needs a value before Flux can decrypt Git, it is a bootstrap variab
 | Trusted CA certificates | Network repo, plain ConfigMap with the same name on each network | Stay in Git |
 | Git deploy token, Harbor robot account, Harbor CA | GitLab variable | Stay |
 | age private key | GitLab variable, a different key per network, with an offline backup there | Needed until no SOPS file is left |
-| Domain, Harbor host, Git URLs, storage class | GitLab variable, then `flux-runtime-info` | Stay |
+| Domain, Harbor host, storage class | GitLab variable, then `flux-runtime-info` | Stay |
+| Git URLs | Built from [GitLab's built-in variables][predefined] in `.gitlab-ci.yml`, then `flux-runtime-info` | Stay |
 | Manifests, versions, names of the required values | Shared repo | Stay |
 
 ## SOPS or GitLab variables
@@ -104,7 +105,21 @@ spec:
       name: sops-age            # the same name, a different key on each network
 ```
 
-It writes the Secrets, a `network-settings` ConfigMap and `trusted-ca` into `flux-system`. The `namespaces` ResourceSet waits for it and copies to each namespace what it needs. App inputs such as `stigman` need a `secrets` list for that first; only components have one.
+`NETWORK_REPO_URL` is the network repo's HTTPS clone address, with no credentials in it. `.gitlab-ci.yml` can build it from [GitLab's built-in variables][predefined], as it already does for the shared repo:
+
+```yaml
+TF_VAR_git_repo_url: ${CI_PROJECT_URL}.git       # today
+TF_VAR_network_repo_url: ${CI_SERVER_URL}/${CI_PROJECT_NAMESPACE}/network-config.git
+```
+
+GitLab fills in the server and the group, so the line is the same on both networks and no address is committed. It needs:
+
+- **The same place on each network:** a repo named `network-config` in the same group as this one. Where that does not fit, a `TF_VAR_network_repo_url` project or group variable [overrides the line][precedence].
+- **A group deploy token** with `read_repository`, which [covers every project in the group][deploy-tokens]. With a project token, the network repo needs a token and Secret of its own.
+
+Building it from `NETWORK_DOMAIN` is weaker: it assumes GitLab's host name is under that domain, and the group would still have to be written down.
+
+The Kustomization writes the Secrets, a `network-settings` ConfigMap and `trusted-ca` into `flux-system`. The `namespaces` ResourceSet waits for it and copies to each namespace what it needs. App inputs such as `stigman` need a `secrets` list for that first; only components have one.
 
 ### Running it
 
@@ -121,7 +136,7 @@ Moving is cheap if apps refer only to Secret names: each SOPS file is replaced b
 ## Tested and not tested
 
 - **Tested outside a cluster**, with SOPS 3.13.3 and kustomize-controller 1.10.3's own decryption code: a key per folder, a file without a matching key, post-quantum keys, and removing a key. Without a `decryption` block there is no error, and the ciphertext becomes the value.
-- **Not tested:** the second GitRepository and its ordering, copying every Secret from it, `copyFrom` with a missing source, moving live Secrets without pruning them, the transfer itself, and OpenBao or ESO.
+- **Not tested:** the second GitRepository, its URL from the built-in variables and its ordering, copying every Secret from it, `copyFrom` with a missing source, moving live Secrets without pruning them, the transfer itself, and OpenBao or ESO.
 
 [sops-guide]: https://fluxcd.io/flux/guides/mozilla-sops/
 [secrets-mgmt]: https://fluxcd.io/flux/security/secrets-management/
@@ -133,6 +148,9 @@ Moving is cheap if apps refer only to Secret names: each SOPS file is replaced b
 [audit-events]: https://docs.gitlab.com/user/compliance/audit_event_types/
 [gitlab-backup]: https://docs.gitlab.com/administration/backup_restore/troubleshooting_backup_gitlab/#when-the-secrets-file-is-lost
 [variable-security]: https://docs.gitlab.com/ci/variables/#cicd-variable-security
+[predefined]: https://docs.gitlab.com/ci/variables/predefined_variables/
+[precedence]: https://docs.gitlab.com/ci/variables/#cicd-variable-precedence
+[deploy-tokens]: https://docs.gitlab.com/user/project/deploy_tokens/
 [masking]: https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable
 [sops-keys]: https://getsops.io/docs/usage/key-management/
 [age-readme]: https://github.com/FiloSottile/age/blob/v1.4.0/README.md
